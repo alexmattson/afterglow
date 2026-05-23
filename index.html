@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#0a0e1a" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <title>Wiggle</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+    <div id="app">
+      <!-- Splash / Permission Screen -->
+      <section id="splash" class="splash" aria-label="Welcome">
+        <div class="splash-inner">
+          <div class="logo">Wiggle</div>
+          <p class="tagline">Move to play.</p>
+          <p class="reason">
+            We need your camera to detect your movements. Video stays on your device — nothing is recorded or sent.
+          </p>
+          <button id="splash-grant" class="cta" type="button">Allow Camera</button>
+          <div id="splash-error" class="error" hidden></div>
+        </div>
+      </section>
+
+      <!-- Stage -->
+      <main id="stage" class="stage" hidden>
+        <canvas id="game-3d-canvas"></canvas>
+        <canvas id="game-canvas"></canvas>
+
+        <div id="game-title" class="game-title"></div>
+        <div id="hud" class="hud" hidden></div>
+        <div id="game-label" class="game-label" aria-live="polite"></div>
+
+        <button id="nav-left" class="nav-arrow nav-left" type="button" aria-label="Previous game">
+          <svg viewBox="0 0 48 48" aria-hidden="true">
+            <path d="M30 8 L14 24 L30 40" />
+          </svg>
+          <div class="charge" aria-hidden="true"></div>
+        </button>
+        <button id="nav-right" class="nav-arrow nav-right" type="button" aria-label="Next game">
+          <svg viewBox="0 0 48 48" aria-hidden="true">
+            <path d="M18 8 L34 24 L18 40" />
+          </svg>
+          <div class="charge" aria-hidden="true"></div>
+        </button>
+
+        <div id="preview-wrap" class="preview-wrap" aria-label="Camera preview">
+          <canvas id="preview-canvas"></canvas>
+        </div>
+        <div id="preview-toggle-zone" class="preview-toggle-zone" aria-hidden="true"></div>
+
+        <div id="settings-zone" class="settings-zone" aria-hidden="true"></div>
+      </main>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

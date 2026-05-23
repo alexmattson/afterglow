@@ -1,0 +1,137 @@
+// settings.js — central tunable store. Persists to localStorage.
+// Pub/sub so any module can react to changes live.
+
+const STORAGE_KEY = 'wiggle.settings.v1';
+
+export const DEFAULTS = {
+  // ---- Camera transform ----
+  cameraRotation: 0,        // 0 / 90 / 180 / 270 degrees
+  cameraFlipH: false,
+  cameraFlipV: false,
+
+  // ---- Detection mode ----
+  useBackgroundSubtraction: true, // false → fall back to dark-blob detection
+
+  // ---- Detection (legacy + blob) ----
+  darknessThreshold: 90,    // used only when bg subtraction is OFF
+  motionThreshold: 26,      // 0..255 absolute pixel diff vs background
+  minBlobArea: 80,          // pixels in the 128×96 mask
+  maxBlobArea: 4000,        // pixels (rejects giant shadows / full-frame light flips)
+  blobSmoothing: 0.55,      // 0..1, exponential smoothing on blob centroid
+  maxHeads: 6,              // max concurrent detection points
+  sampleRate: 18,           // Hz, camera sample rate
+  // Legacy shape filters (unused by blob detector; left for safety)
+  minHeadCells: 2,
+  maxHeadCells: 14,
+  minAspectRatio: 0.3,
+  minCompactness: 0.35,
+
+  // ---- Interaction ----
+  clickCooldown: 0.8,
+  clickRadius: 0.1,
+  rippleCooldown: 1.2,
+  rippleRadius: 0.12,
+
+  // ---- Blue shadow detection layer ----
+  showShadow: true,
+  shadowSize: 110,          // base radius in projector pixels
+  shadowOpacity: 0.55,
+  shadowFadeSpeed: 6,
+  shadowColor: '#5cc8ff',
+  shadowUseBlobSize: true,
+
+  // ---- Display ----
+  showDebugOverlay: false,  // draw detected head boxes on the game canvas
+  showCalibrationGrid: false,
+  showBlobBoxes: true,      // boxes inside debug preview
+  showCenterPoints: true,   // crosshair on centroids in debug preview
+  showMaskPreview: true,    // motion-mask preview generation
+  showCamera: true,
+  sound: true,
+};
+
+const PARAMS = [
+  // CAMERA
+  { key: 'cameraRotation', label: 'Camera rotation', min: 0, max: 270, step: 90, kind: 'camera', help: 'Rotates the webcam frame in 90° steps before detection.' },
+  { key: 'cameraFlipH',    label: 'Flip horizontal', kind: 'camera', type: 'bool' },
+  { key: 'cameraFlipV',    label: 'Flip vertical',   kind: 'camera', type: 'bool' },
+
+  // DETECTION
+  { key: 'useBackgroundSubtraction', label: 'Background subtraction', kind: 'detection', type: 'bool', help: 'Use captured background reference for motion detection. Falls back to dark-blob if OFF or no background captured.' },
+  { key: 'motionThreshold',  label: 'Motion threshold',  min: 8,    max: 80,    step: 1,    kind: 'detection', help: 'Pixel diff vs background. Lower = more sensitive.' },
+  { key: 'darknessThreshold',label: 'Darkness threshold (fallback)', min: 30, max: 180, step: 1, kind: 'detection' },
+  { key: 'minBlobArea',      label: 'Min blob area (px)', min: 8,    max: 2000,  step: 4,    kind: 'detection', help: 'Smaller blobs are ignored as noise.' },
+  { key: 'maxBlobArea',      label: 'Max blob area (px)', min: 200,  max: 12000, step: 50,   kind: 'detection', help: 'Larger blobs are ignored (e.g. light flips).' },
+  { key: 'blobSmoothing',    label: 'Smoothing',          min: 0,    max: 0.95,  step: 0.05, kind: 'detection', help: 'Exponential smoothing on centroids. Higher = less jitter.' },
+  { key: 'maxHeads',         label: 'Max detection points', min: 1,  max: 8,     step: 1,    kind: 'detection' },
+  { key: 'sampleRate',       label: 'Sample rate (Hz)',   min: 8,    max: 30,    step: 1,    kind: 'detection' },
+
+  // INTERACTION
+  { key: 'clickCooldown',  label: 'Click cooldown (s)',  min: 0.1, max: 3.0, step: 0.05, kind: 'interaction', help: 'Time after a hit before the same spot can fire again.' },
+  { key: 'clickRadius',    label: 'Click radius (norm)', min: 0.03, max: 0.3, step: 0.01, kind: 'interaction' },
+  { key: 'rippleCooldown', label: 'Ripple cooldown (s)', min: 0.2, max: 4.0, step: 0.05, kind: 'interaction' },
+  { key: 'rippleRadius',   label: 'Ripple radius (norm)',min: 0.03, max: 0.3, step: 0.01, kind: 'interaction' },
+
+  // SHADOW
+  { key: 'showShadow',         label: 'Enable blue shadow', kind: 'shadow', type: 'bool' },
+  { key: 'shadowSize',         label: 'Shadow base size',  min: 30,  max: 300, step: 5,    kind: 'shadow' },
+  { key: 'shadowOpacity',      label: 'Shadow opacity',    min: 0.1, max: 1.0, step: 0.05, kind: 'shadow' },
+  { key: 'shadowFadeSpeed',    label: 'Fade speed',        min: 1,   max: 15,  step: 0.5,  kind: 'shadow' },
+  { key: 'shadowUseBlobSize',  label: 'Scale with blob size', kind: 'shadow', type: 'bool' },
+
+  // DISPLAY
+  { key: 'showDebugOverlay',    label: 'Debug overlay on stage',     kind: 'display', type: 'bool' },
+  { key: 'showCalibrationGrid', label: 'Show calibration grid',      kind: 'display', type: 'bool' },
+  { key: 'showBlobBoxes',       label: 'Show blob boxes (preview)',  kind: 'display', type: 'bool' },
+  { key: 'showCenterPoints',    label: 'Show centers (preview)',     kind: 'display', type: 'bool' },
+  { key: 'showMaskPreview',     label: 'Compute mask preview',       kind: 'display', type: 'bool' },
+  { key: 'showCamera',          label: 'Show camera preview (PiP)',  kind: 'display', type: 'bool' },
+  { key: 'sound',               label: 'Sound effects',              kind: 'display', type: 'bool' },
+];
+
+class Settings {
+  constructor() {
+    this.values = { ...DEFAULTS };
+    this._subs = new Set();
+    this._load();
+  }
+
+  _load() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      for (const k of Object.keys(DEFAULTS)) {
+        if (parsed[k] !== undefined) this.values[k] = parsed[k];
+      }
+    } catch {}
+  }
+
+  _save() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(this.values)); } catch {}
+  }
+
+  get(key) { return this.values[key]; }
+
+  set(key, value) {
+    if (this.values[key] === value) return;
+    this.values[key] = value;
+    this._save();
+    for (const cb of this._subs) {
+      try { cb(key, value, this.values); } catch (e) { console.error(e); }
+    }
+  }
+
+  reset() {
+    this.values = { ...DEFAULTS };
+    this._save();
+    for (const cb of this._subs) {
+      try { cb('*', null, this.values); } catch (e) { console.error(e); }
+    }
+  }
+
+  subscribe(cb) { this._subs.add(cb); return () => this._subs.delete(cb); }
+  params() { return PARAMS; }
+}
+
+export const settings = new Settings();

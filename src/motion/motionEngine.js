@@ -1,0 +1,489 @@
+// motionEngine.js
+// Multi-person motion detection pipeline:
+//   1. Get webcam frame
+//   2. Apply camera rotation / flip
+//   3. Diff against captured background (fallback: dark-blob when no bg captured)
+//   4. Clean motion mask (threshold + small erosion via min-neighbour pass)
+//   5. Connected-component blob detection
+//   6. Filter by min/max area
+//   7. Compute centroid, bounding box, area, intensity
+//   8. Apply projection calibration (webcam normalized → projector normalized)
+//   9. Track IDs across frames by nearest-centroid matching
+//
+// Output API (unchanged for backward compat with all 11 games):
+//   signal.points[i] — { alive, x, y, intensity, cells, aspect, compactness,
+//                        bx0, by0, bx1, by1, id, size, rawX, rawY, timestamp }
+// Where x,y are PROJECTOR-space normalized 0..1 (post-mapping). rawX/rawY are
+// the source webcam coords for debug.
+
+import { settings } from '../core/settings.js';
+import { CameraTransform } from '../core/cameraTransform.js';
+import { BackgroundManager } from '../core/backgroundManager.js';
+import { ProjectionCalibrator } from '../core/projectionCalibrator.js';
+
+const SAMPLE_W = 128;
+const SAMPLE_H = 96;
+const GRID_W = 16;
+const GRID_H = 12;
+
+export class MotionEngine {
+  constructor() {
+    this.sampleRate = settings.get('sampleRate');
+    this.sampleInterval = 1000 / this.sampleRate;
+
+    this.video = document.createElement('video');
+    this.video.autoplay = true;
+    this.video.playsInline = true;
+    this.video.muted = true;
+    this.video.setAttribute('playsinline', '');
+    this.video.setAttribute('muted', '');
+    this.video.style.cssText =
+      'position:fixed;left:-9999px;top:-9999px;width:2px;height:2px;opacity:0;pointer-events:none;';
+    if (document.body) document.body.appendChild(this.video);
+    else document.addEventListener('DOMContentLoaded',
+      () => document.body.appendChild(this.video), { once: true });
+
+    // Sample canvas — receives the camera-transformed frame.
+    this.canvas = document.createElement('canvas');
+    this.canvas.width = SAMPLE_W;
+    this.canvas.height = SAMPLE_H;
+    this.ctx = this.canvas.getContext('2d', { willReadFrequently: true });
+
+    // Mask canvas — exposes the binary motion mask for debug preview.
+    this.maskCanvas = document.createElement('canvas');
+    this.maskCanvas.width = SAMPLE_W;
+    this.maskCanvas.height = SAMPLE_H;
+    this.maskCtx = this.maskCanvas.getContext('2d', { willReadFrequently: true });
+
+    this.background = new BackgroundManager(SAMPLE_W, SAMPLE_H);
+    this.calibrator = new ProjectionCalibrator();
+
+    this.gridW = GRID_W;
+    this.gridH = GRID_H;
+    this.grid = new Float32Array(GRID_W * GRID_H);
+    this._cellAccum = new Float32Array(GRID_W * GRID_H);
+
+    // Mask + visited buffers reused per frame.
+    this.mask = new Uint8Array(SAMPLE_W * SAMPLE_H);
+    this._visited = new Uint8Array(SAMPLE_W * SAMPLE_H);
+    this._bfs = new Int32Array(SAMPLE_W * SAMPLE_H);
+
+    this._maxPoints = 8;
+    this._points = new Array(this._maxPoints);
+    for (let i = 0; i < this._maxPoints; i++) {
+      this._points[i] = {
+        alive: false, id: -1,
+        x: 0.5, y: 0.5,        // mapped projector-normalized
+        rawX: 0.5, rawY: 0.5,   // raw webcam-normalized
+        intensity: 0,
+        cells: 0, aspect: 0, compactness: 0,
+        size: 0,
+        bx0: 0, by0: 0, bx1: 0, by1: 0,
+        timestamp: 0,
+        // smoothing state
+        _smX: 0.5, _smY: 0.5,
+      };
+    }
+    this._nextId = 1;
+    this._prevBlobs = []; // for id matching
+
+    this.signal = {
+      level: 0,
+      centroid: { x: 0.5, y: 0.5 },
+      grid: this.grid,
+      gridW: GRID_W,
+      gridH: GRID_H,
+      delta: { x: 0, y: 0 },
+      points: this._points,
+    };
+
+    this._lastCentroid = { x: 0.5, y: 0.5 };
+    this._running = false;
+    this._paused = false;
+    this._timer = null;
+    this._stream = null;
+    this._ready = false;
+
+    // Click debounce history
+    this._clickHistorySize = 16;
+    this._clickHistory = new Array(this._clickHistorySize);
+    for (let i = 0; i < this._clickHistorySize; i++) this._clickHistory[i] = { x: 0, y: 0, expiresAt: -1 };
+    this._clickCursor = 0;
+
+    settings.subscribe((key) => {
+      if (key === 'sampleRate' || key === '*') {
+        this.sampleRate = settings.get('sampleRate');
+        this.sampleInterval = 1000 / this.sampleRate;
+      }
+    });
+  }
+
+  get videoElement() { return this.video; }
+
+  async start() {
+    if (this._running) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      throw new Error('Camera API not available in this browser.');
+    }
+    try {
+      this._stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 24, max: 30 } },
+        audio: false,
+      });
+    } catch (err) {
+      throw new Error(this._friendlyError(err));
+    }
+    this.video.srcObject = this._stream;
+    this.video.play().catch(() => {});
+    await this._waitForVideo(2500);
+    this._running = true;
+    this._ready = true;
+    this._tick();
+  }
+
+  _friendlyError(err) {
+    const name = err && err.name;
+    if (name === 'NotAllowedError' || name === 'PermissionDeniedError') return 'Camera permission was denied.';
+    if (name === 'NotFoundError') return 'No camera found.';
+    if (name === 'NotReadableError') return 'Camera is in use by another app.';
+    return 'Could not access the camera.';
+  }
+
+  _waitForVideo(timeoutMs = 2500) {
+    return new Promise(resolve => {
+      let done = false;
+      const finish = () => { if (done) return; done = true; this.video.play().catch(() => {}); resolve(); };
+      if (this.video.readyState >= 2) return finish();
+      this.video.addEventListener('loadedmetadata', finish, { once: true });
+      this.video.addEventListener('loadeddata', finish, { once: true });
+      this.video.addEventListener('canplay', finish, { once: true });
+      setTimeout(finish, timeoutMs);
+    });
+  }
+
+  pause() { this._paused = true; if (this._timer) { clearTimeout(this._timer); this._timer = null; } }
+  resume() { if (!this._running || !this._paused) return; this._paused = false; this._tick(); }
+  stop() {
+    this._running = false;
+    if (this._timer) { clearTimeout(this._timer); this._timer = null; }
+    if (this._stream) { this._stream.getTracks().forEach(t => t.stop()); this._stream = null; }
+    this.video.srcObject = null;
+  }
+
+  /** Capture current transformed frame as the background reference. */
+  captureBackground() {
+    if (!this._ready || this.video.readyState < 2) return false;
+    this._drawTransformedFrame();
+    const img = this.ctx.getImageData(0, 0, SAMPLE_W, SAMPLE_H);
+    this.background.capture(img);
+    return true;
+  }
+
+  resetBackground() { this.background.reset(); }
+
+  /** Returns the mask canvas (for debug preview). */
+  getMaskCanvas() { return this.maskCanvas; }
+
+  /** Returns the transformed sample canvas (for debug preview). */
+  getSampleCanvas() { return this.canvas; }
+
+  _tick() {
+    if (!this._running || this._paused) return;
+    try { this._sample(); } catch (e) { console.warn('[motion] tick error', e); }
+    this._timer = setTimeout(() => this._tick(), this.sampleInterval);
+  }
+
+  _drawTransformedFrame() {
+    CameraTransform.draw(this.ctx, this.video, SAMPLE_W, SAMPLE_H);
+  }
+
+  _sample() {
+    if (!this._ready || this.video.readyState < 2) return;
+
+    this._drawTransformedFrame();
+    const img = this.ctx.getImageData(0, 0, SAMPLE_W, SAMPLE_H);
+    const data = img.data;
+    const len = SAMPLE_W * SAMPLE_H;
+
+    // Build motion mask.
+    const threshold = settings.get('motionThreshold');
+    const useBg = settings.get('useBackgroundSubtraction') && this.background.isCaptured();
+    const darkness = Math.max(20, 140 - settings.get('darknessThreshold') * 0.6); // fallback mode
+
+    let totalActive = 0;
+    let sumX = 0, sumY = 0;
+    for (let i = 0; i < this.grid.length; i++) {
+      this.grid[i] = 0;
+      this._cellAccum[i] = 0;
+    }
+    const cellW = SAMPLE_W / GRID_W;
+    const cellH = SAMPLE_H / GRID_H;
+
+    for (let y = 0; y < SAMPLE_H; y++) {
+      const gyBase = ((y / cellH) | 0) * GRID_W;
+      for (let x = 0; x < SAMPLE_W; x++) {
+        const i = y * SAMPLE_W + x;
+        const o = i * 4;
+        const gray = (data[o] + data[o + 1] + data[o + 2]) * 0.3333;
+        let active = 0;
+        if (useBg) {
+          const diff = gray - this.background.frame[i];
+          if ((diff < -threshold) || (diff > threshold)) active = 1;
+        } else {
+          if (gray < darkness) active = 1;
+        }
+        this.mask[i] = active;
+        if (active) {
+          const gx = (x / cellW) | 0;
+          this._cellAccum[gyBase + gx]++;
+          totalActive++;
+          sumX += x;
+          sumY += y;
+        }
+      }
+    }
+
+    // Fill mask canvas (visible blue pixels for debug preview).
+    const showMask = settings.get('showMaskPreview');
+    if (showMask) {
+      const maskImg = this.maskCtx.getImageData(0, 0, SAMPLE_W, SAMPLE_H);
+      const md = maskImg.data;
+      for (let i = 0; i < len; i++) {
+        const o = i * 4;
+        if (this.mask[i]) { md[o] = 110; md[o+1] = 200; md[o+2] = 255; md[o+3] = 220; }
+        else { md[o] = 0; md[o+1] = 0; md[o+2] = 0; md[o+3] = 60; }
+      }
+      this.maskCtx.putImageData(maskImg, 0, 0);
+    }
+
+    // Normalize grid intensities.
+    const cellPixels = cellW * cellH;
+    for (let i = 0; i < this._cellAccum.length; i++) {
+      this.grid[i] = Math.min(1, (this._cellAccum[i] / cellPixels) * 1.4);
+    }
+
+    const level = Math.min(1, totalActive / (len * 0.18));
+    let cx = 0.5, cy = 0.5;
+    if (totalActive > 30) {
+      cx = sumX / totalActive / SAMPLE_W;
+      cy = sumY / totalActive / SAMPLE_H;
+    }
+    cx = this._lastCentroid.x * 0.5 + cx * 0.5;
+    cy = this._lastCentroid.y * 0.5 + cy * 0.5;
+    const dx = cx - this._lastCentroid.x;
+    const dy = cy - this._lastCentroid.y;
+    this._lastCentroid.x = cx;
+    this._lastCentroid.y = cy;
+
+    this.signal.level = level;
+    this.signal.centroid.x = cx;
+    this.signal.centroid.y = cy;
+    this.signal.delta.x = dx * 6;
+    this.signal.delta.y = dy * 6;
+
+    // Find blobs via connected-component flood fill.
+    this._findBlobs();
+  }
+
+  _findBlobs() {
+    const minA = settings.get('minBlobArea');
+    const maxA = settings.get('maxBlobArea');
+    const maxPts = Math.min(this._maxPoints, settings.get('maxHeads'));
+    const smoothing = settings.get('blobSmoothing');
+
+    const visited = this._visited;
+    visited.fill(0);
+    const mask = this.mask;
+    const bfs = this._bfs;
+    const w = SAMPLE_W;
+    const h = SAMPLE_H;
+
+    const found = [];
+    for (let y = 0; y < h && found.length < this._maxPoints * 3; y++) {
+      for (let x = 0; x < w; x++) {
+        const start = y * w + x;
+        if (!mask[start] || visited[start]) continue;
+
+        let qStart = 0, qEnd = 0;
+        bfs[qEnd++] = start;
+        visited[start] = 1;
+        let minX = x, maxX = x, minY = y, maxY = y;
+        let sumX = 0, sumY = 0, area = 0;
+
+        while (qStart < qEnd) {
+          const idx = bfs[qStart++];
+          const cy2 = (idx / w) | 0;
+          const cx2 = idx - cy2 * w;
+          area++;
+          sumX += cx2; sumY += cy2;
+          if (cx2 < minX) minX = cx2;
+          if (cx2 > maxX) maxX = cx2;
+          if (cy2 < minY) minY = cy2;
+          if (cy2 > maxY) maxY = cy2;
+
+          // 4-connected
+          if (cx2 > 0)     { const n = idx - 1; if (mask[n] && !visited[n]) { visited[n] = 1; bfs[qEnd++] = n; } }
+          if (cx2 < w - 1) { const n = idx + 1; if (mask[n] && !visited[n]) { visited[n] = 1; bfs[qEnd++] = n; } }
+          if (cy2 > 0)     { const n = idx - w; if (mask[n] && !visited[n]) { visited[n] = 1; bfs[qEnd++] = n; } }
+          if (cy2 < h - 1) { const n = idx + w; if (mask[n] && !visited[n]) { visited[n] = 1; bfs[qEnd++] = n; } }
+        }
+
+        if (area >= minA && area <= maxA) {
+          const bbW = maxX - minX + 1;
+          const bbH = maxY - minY + 1;
+          const aspect = Math.min(bbW, bbH) / Math.max(bbW, bbH);
+          const compact = area / (bbW * bbH);
+          found.push({
+            rawX: (sumX / area) / w,
+            rawY: (sumY / area) / h,
+            bx0: minX / w, by0: minY / h, bx1: (maxX + 1) / w, by1: (maxY + 1) / h,
+            area, aspect, compact,
+          });
+        }
+      }
+    }
+
+    // Sort by area desc and cap to maxPts
+    found.sort((a, b) => b.area - a.area);
+    if (found.length > maxPts) found.length = maxPts;
+
+    // Match to previous blobs by nearest centroid for ID stability.
+    const used = new Array(this._prevBlobs.length).fill(false);
+    const assignments = new Array(found.length).fill(-1);
+    for (let i = 0; i < found.length; i++) {
+      let best = -1;
+      let bestD2 = 0.04 * 0.04; // matching radius (normalized)
+      for (let j = 0; j < this._prevBlobs.length; j++) {
+        if (used[j]) continue;
+        const p = this._prevBlobs[j];
+        const dx = p.rawX - found[i].rawX;
+        const dy = p.rawY - found[i].rawY;
+        const d2 = dx * dx + dy * dy;
+        if (d2 < bestD2) { bestD2 = d2; best = j; }
+      }
+      if (best !== -1) { used[best] = true; assignments[i] = best; }
+    }
+
+    const now = performance.now() * 0.001;
+    for (let i = 0; i < this._maxPoints; i++) {
+      const p = this._points[i];
+      if (i >= found.length) { p.alive = false; continue; }
+      const blob = found[i];
+      const mapped = this.calibrator.map(blob.rawX, blob.rawY);
+
+      // Continue ID from previous frame if matched
+      let id;
+      let smX = mapped.x, smY = mapped.y;
+      if (assignments[i] !== -1) {
+        const prev = this._prevBlobs[assignments[i]];
+        id = prev.id;
+        // smoothing
+        const s = 1 - smoothing;
+        smX = prev._smX * smoothing + mapped.x * s;
+        smY = prev._smY * smoothing + mapped.y * s;
+      } else {
+        id = this._nextId++;
+      }
+
+      p.alive = true;
+      p.id = id;
+      p.rawX = blob.rawX;
+      p.rawY = blob.rawY;
+      p.x = smX;
+      p.y = smY;
+      p._smX = smX;
+      p._smY = smY;
+      p.bx0 = blob.bx0;
+      p.by0 = blob.by0;
+      p.bx1 = blob.bx1;
+      p.by1 = blob.by1;
+      p.size = blob.area / (SAMPLE_W * SAMPLE_H); // 0..1 fraction of frame
+      p.cells = blob.area; // legacy field name (was grid cells, now pixel count)
+      p.aspect = blob.aspect;
+      p.compactness = blob.compact;
+      p.intensity = Math.min(1, blob.area / 400);
+      p.timestamp = now;
+    }
+
+    // Store current blobs for next frame's ID matching
+    this._prevBlobs.length = 0;
+    for (let i = 0; i < found.length; i++) {
+      const p = this._points[i];
+      this._prevBlobs.push({
+        rawX: p.rawX, rawY: p.rawY,
+        _smX: p._smX, _smY: p._smY,
+        id: p.id,
+      });
+    }
+  }
+
+  // ---- Click debounce ----
+  tryClick(normX, normY, cooldown, radius) {
+    cooldown = cooldown != null ? cooldown : settings.get('clickCooldown');
+    radius = radius != null ? radius : settings.get('clickRadius');
+    if (!this.isClickReady(normX, normY, radius)) return false;
+    this._recordClick(normX, normY, cooldown);
+    return true;
+  }
+
+  isClickReady(normX, normY, radius) {
+    radius = radius != null ? radius : settings.get('clickRadius');
+    const now = performance.now() * 0.001;
+    const r2 = radius * radius;
+    for (let i = 0; i < this._clickHistorySize; i++) {
+      const c = this._clickHistory[i];
+      if (c.expiresAt < now) continue;
+      const dx = normX - c.x;
+      const dy = normY - c.y;
+      if (dx * dx + dy * dy < r2) return false;
+    }
+    return true;
+  }
+
+  _recordClick(normX, normY, cooldown) {
+    const slot = this._clickCursor;
+    this._clickCursor = (this._clickCursor + 1) % this._clickHistorySize;
+    const c = this._clickHistory[slot];
+    c.x = normX; c.y = normY; c.expiresAt = performance.now() * 0.001 + cooldown;
+  }
+
+  // ---- Sampling helpers (unchanged API) ----
+  getMotionAt(normX, normY, radius = 0.1) {
+    if (normX < 0 || normX > 1 || normY < 0 || normY > 1) return 0;
+    const minGx = Math.max(0, Math.floor((normX - radius) * GRID_W));
+    const maxGx = Math.min(GRID_W - 1, Math.ceil((normX + radius) * GRID_W));
+    const minGy = Math.max(0, Math.floor((normY - radius) * GRID_H));
+    const maxGy = Math.min(GRID_H - 1, Math.ceil((normY + radius) * GRID_H));
+    let total = 0, weight = 0;
+    for (let gy = minGy; gy <= maxGy; gy++) {
+      for (let gx = minGx; gx <= maxGx; gx++) {
+        const cx = (gx + 0.5) / GRID_W;
+        const cy = (gy + 0.5) / GRID_H;
+        const dx = cx - normX;
+        const dy = cy - normY;
+        const d = Math.sqrt(dx * dx + dy * dy);
+        if (d <= radius) {
+          const w = 1 - d / radius;
+          total += this.grid[gy * GRID_W + gx] * w;
+          weight += w;
+        }
+      }
+    }
+    return weight > 0 ? total / weight : 0;
+  }
+
+  getMotionInRect(x0, y0, x1, y1) {
+    const minGx = Math.max(0, Math.floor(x0 * GRID_W));
+    const maxGx = Math.min(GRID_W - 1, Math.ceil(x1 * GRID_W) - 1);
+    const minGy = Math.max(0, Math.floor(y0 * GRID_H));
+    const maxGy = Math.min(GRID_H - 1, Math.ceil(y1 * GRID_H) - 1);
+    let total = 0, cells = 0;
+    for (let gy = minGy; gy <= maxGy; gy++) {
+      for (let gx = minGx; gx <= maxGx; gx++) {
+        total += this.grid[gy * GRID_W + gx];
+        cells++;
+      }
+    }
+    return cells > 0 ? total / cells : 0;
+  }
+}
