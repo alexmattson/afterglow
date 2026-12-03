@@ -104,18 +104,6 @@ A rally where both sides want the same thing. The egg hatches, the dragon grows,
 
 Animal team-mates, keepers, a crowd that cares, and a ball you push with your hands. Pass to the animals to charge up a comet shot.
 
-## Why we built it
-
-Screens usually make children sit still, alone, looking down. Afterglow asks them to stand up, reach out and do something together.
-
-- **Everyone plays at once.** Anyone who walks up is in. There is nothing to hand around and no turns to wait for.
-- **No reading needed.** Worlds explain themselves by reacting. If nobody works out what to do, they gently show it.
-- **Nobody loses.** Danger is real, but failing changes the story instead of ending it. A wrecked boat gets towed home. A dropped dragon gets another chance.
-- **Made for small people.** Everything a child has to touch sits in the lower two thirds of the picture, unless the point is to make them jump.
-- **It scales with the room.** One child can finish alone. Six children get more to do at the same time.
-- **Every world ends with a payoff.** Each one builds for a few minutes towards something enormous.
-- **The camera stays private.** Hand detection runs on your own computer. Video is never uploaded.
-
 ## How it works
 
 ```mermaid
