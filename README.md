@@ -6,7 +6,7 @@
 
 ### Point a laptop at a screen. The screen becomes a game you play with your hands.
 
-[The games](#the-games) · [How it works](#how-it-works) · [Try it](#try-it) · [Set up your room](docs/guide.md)
+[The games](#the-games) · [Try it](#try-it) · [Set up your room](docs/guide.md)
 
 </div>
 
@@ -103,38 +103,6 @@ A rally where both sides want the same thing. The egg hatches, the dragon grows,
 <img src="docs/images/soccer.jpg" alt="Animal players around a goal as confetti falls and the crowd celebrates" width="100%">
 
 Animal team-mates, keepers, a crowd that cares, and a ball you push with your hands. Pass to the animals to charge up a comet shot.
-
-## How it works
-
-```mermaid
-flowchart LR
-    A[Webcam sees the wall] --> B[Find hands<br/>on this computer]
-    B --> C{Real hand or<br/>projected art?}
-    C -->|Hand| D[Track and smooth<br/>each hand]
-    C -->|Art| X[Ignore]
-    D --> E[World reacts]
-    E --> F[Projector]
-    F -. the camera sees this too .-> A
-```
-
-The hard part is the dotted line. The camera is looking at the same picture the projector is painting, and that picture is full of bright moving things. Most commercial systems we looked at avoid this with infrared or depth sensors. Afterglow does it with an ordinary webcam:
-
-1. **It finds your screen.** A short pattern of coded markers works out exactly where the picture is in the camera's view.
-2. **It learns your room.** Eight colours and two brightness changes teach it how your projector, wall and camera behave, and how much delay there is.
-3. **It looks for hands.** A small neural network runs on the graphics chip, about 30 ms a frame on an M1.
-4. **It ignores its own pictures.** Each possible hand is compared with what the app was showing at that moment. If the artwork explains it, it isn't a hand.
-5. **It remembers.** Tracking bridges dropped frames and ignores one-frame flickers, so light follows a hand instead of jumping around.
-
-### Under the hood
-
-| | |
-|---|---|
-| **Rendering** | three.js with HDR bloom, filmic tone mapping, real-time fluid and paint simulation on the GPU |
-| **Hand detection** | YOLOX nano through ONNX Runtime Web on WebGPU, in a worker, with a CPU fallback |
-| **Sound** | Scores and effects synthesised live with Web Audio, with no audio files |
-| **Performance** | Built for 60 frames a second on an M1 MacBook. Worlds lower their own resolution if hand tracking needs the graphics chip |
-| **Tests** | 180 automated tests, including whole stories played from start to finish by simulated hands |
-| **Stack** | Vite and plain JavaScript. No game engine, no framework, no server |
 
 ## Try it
 
