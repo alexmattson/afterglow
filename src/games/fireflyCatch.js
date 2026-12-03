@@ -1,3 +1,4 @@
+import {drawArt} from '../core/art.js';
 // Catch the Fireflies — flee from all motion points. Black bg.
 
 const FIREFLY_COUNT = 16;
@@ -65,7 +66,7 @@ export default class FireflyCatch {
         const dx = f.x - px;
         const dy = f.y - py;
         const d2 = dx * dx + dy * dy;
-        if (d2 < catchR * catchR) {
+        if (d2 < (catchR+(p.radius||0)*Math.min(w,h)*.5)**2) {
           if (this.motion.tryClick(p.x, p.y, 0.4, catchR / Math.min(w, h))) {
             caught = true;
             break;
@@ -153,6 +154,7 @@ export default class FireflyCatch {
     bg.addColorStop(1, '#c79bb2');
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, w, h);
+    drawArt(ctx,'forest',w,h,.15);
     // a few constellation dots
     ctx.fillStyle = 'rgba(255,255,255,0.6)';
     for (let i = 0; i < 28; i++) {

@@ -10,23 +10,26 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <title>Wiggle</title>
+    <title>Afterglow</title>
     <link rel="stylesheet" href="/src/styles.css" />
   </head>
   <body>
     <div id="app">
       <!-- Splash / Permission Screen -->
       <section id="splash" class="splash" aria-label="Welcome">
-        <div class="splash-inner">
-          <div class="logo">Wiggle</div>
-          <p class="tagline">Move to play.</p>
-          <p class="reason">
-            We need your camera to detect your movements. Video stays on your device — nothing is recorded or sent.
-          </p>
-          <button id="splash-grant" class="cta" type="button">Allow Camera</button>
-          <div id="splash-error" class="error" hidden></div>
+        <div class="welcome-shell">
+          <header class="gallery-head"><div><div class="gallery-brand">After<span>glow</span></div><p>Reach out. Make magic.</p></div></header>
+          <div class="welcome-hero"><div class="welcome-copy"><p class="wizard-eyebrow">YOUR INTERACTIVE PLAYGROUND</p><h1>Make your world<br>come to life.</h1><p>Play arcade sports, solve puzzles, make music and explore magical worlds together. All you need is your camera and a big screen.</p><div class="welcome-actions"><button id="splash-grant" class="wizard-primary" type="button">Start setup <span aria-hidden="true">→</span></button><button id="welcome-fullscreen" class="wizard-secondary" type="button">⛶ Fullscreen</button><button id="preview-games" class="wizard-secondary" type="button">Preview games</button></div><p class="welcome-note">Mirror your display, enter fullscreen and point your camera at the entire TV or projection. Setup takes you through the rest. Camera processing stays on this device.</p><div id="splash-error" class="error" hidden role="alert"></div></div><div class="welcome-worlds"><div class="welcome-tile"><img src="/art/card-deep.webp" alt="A glowing whale swimming through a dark sea in Deep Glow"><strong>Deep Glow</strong></div><div class="welcome-tile"><img src="/art/card-garden.webp" alt="Glowing flowers under moonlight in Moon Garden"><strong>Moon Garden</strong></div><div class="welcome-tile"><img src="/art/lighthouse-card.webp" alt="A lighthouse beam crossing a dark sea in Harbour Light"><strong>Harbour Light</strong></div><div class="welcome-tile"><img src="/art/card-stadium.webp" alt="A night match in the Soccer stadium"><strong>Soccer</strong></div></div></div>
         </div>
       </section>
+
+      <dialog id="preview-dialog" class="confirm-dialog" aria-labelledby="preview-dialog-title">
+        <form method="dialog">
+          <h2 id="preview-dialog-title">Preview games without tracking?</h2>
+          <p>The camera stays off and hand tracking won’t work. Your mouse acts as a hand instead. Shift-click to leave a second hand in place for two-handed games.</p>
+          <div class="wizard-actions"><button class="wizard-primary" value="preview">Preview games</button><button class="wizard-secondary" value="cancel">Cancel</button></div>
+        </form>
+      </dialog>
 
       <!-- Stage -->
       <main id="stage" class="stage" hidden>

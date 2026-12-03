@@ -40,6 +40,15 @@ export class HUD {
     this._render();
   }
 
+  draw(ctx,w,h) {
+    ctx.save();ctx.textBaseline='middle';ctx.textAlign='center';
+    const title=this.titleEl.textContent||'';
+    ctx.font='800 17px system-ui';const tw=Math.min(w-24,ctx.measureText(title).width+34);
+    ctx.fillStyle='rgba(9,19,45,.7)';ctx.beginPath();ctx.roundRect(w/2-tw/2,h-42,tw,30,15);ctx.fill();ctx.fillStyle='#fff';ctx.fillText(title,w/2,h-27,tw-16);
+    if(this._mode){const values=[];if(this._mode.includes('score'))values.push('SCORE  '+this._score);if(this._mode.includes('timer'))values.push(this._time.toFixed(1)+'s');if(this._best!=null)values.push('BEST  '+this._best);const label=values.join('   ·   ');ctx.font='900 23px system-ui';const sw=Math.min(w-24,ctx.measureText(label).width+42);ctx.fillStyle='rgba(9,19,45,.78)';ctx.beginPath();ctx.roundRect(w/2-sw/2,13,sw,40,18);ctx.fill();ctx.fillStyle='#fff5cc';ctx.fillText(label,w/2,34,sw-18);}
+    ctx.restore();
+  }
+
   _render() {
     if (!this._mode) {
       this.hudEl.hidden = true;

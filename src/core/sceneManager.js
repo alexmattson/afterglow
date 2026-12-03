@@ -12,6 +12,7 @@ export class SceneManager {
     this.three = three;
     this.viewport = viewport;
     this.current = null;
+    this.backdrop=null;
     this.factories = [];
     this.index = 0;
   }
@@ -34,6 +35,7 @@ export class SceneManager {
     this.index = idx;
 
     // Tear down current
+    this.backdrop?.dispose();this.backdrop=null;
     if (this.current) {
       try {
         this.current.destroy && this.current.destroy();
@@ -77,12 +79,19 @@ export class SceneManager {
     this.current = game;
 
     if (this.hud) {
-      this.hud.setTitle(Factory.title || 'Wiggle');
+      this.hud.setTitle(Factory.title || '');
       this.hud.configure(Factory.hud || null);
     }
 
     if (direction === 'right') this._slide('slide-in-right');
     else if (direction === 'left') this._slide('slide-in-left');
+  }
+
+  unload() {
+    this.backdrop?.dispose();this.backdrop=null;
+    try { this.current?.destroy?.(); } catch (e) { console.warn('Scene cleanup failed', e); }
+    this.current = null;
+    this.particles.clear();
   }
 
   _slide(cls) {
@@ -113,6 +122,8 @@ export class SceneManager {
 
   render3D() {
     if (this.current && this.current.render3D) {
+      const art=this.factories[this.index]?.backgroundArt;
+      if(art&&this.current.scene&&!this.backdrop){this.backdrop=this.three.makeIllustratedBackdrop(art,this.viewport.w,this.viewport.h);if(this.backdrop)this.current.scene.background=this.backdrop;}
       this.current.render3D(this.three);
     } else if (this.three) {
       // No 3D scene from this game — just clear the 3D canvas to its bg color.
@@ -125,6 +136,7 @@ export class SceneManager {
   }
 
   destroy() {
+    this.backdrop?.dispose();this.backdrop=null;
     if (this.current && this.current.destroy) this.current.destroy();
     this.current = null;
     this.particles.clear();

@@ -4,6 +4,7 @@
 
 import * as THREE from 'three';
 import { disposeScene } from '../core/threeRenderer.js';
+import { REACH } from '../core/reach.js';
 
 const FISH_COUNT = 14;
 const PALETTES = [
@@ -40,6 +41,7 @@ function makePaperFishGeom(size, depth) {
 }
 
 export default class FishSwim {
+  static backgroundArt = 'reef';
   static title = 'Paper Fish';
   static hud = null;
   static rippleColor = '#a4eaff';
@@ -127,7 +129,7 @@ export default class FishSwim {
     eye.position.set(size * 0.55, 7, -size * 0.18);
     group.add(eye);
 
-    group.position.set(Math.random() * this.viewport.w, 0, 40 + Math.random() * (this.viewport.h - 80));
+    group.position.set(Math.random() * this.viewport.w, 0, this.viewport.h * (REACH + 0.05 + Math.random() * 0.55));
     this.scene.add(group);
 
     return {
@@ -159,7 +161,7 @@ export default class FishSwim {
         f.wanderZ = Math.random();
       }
       const tx = f.wanderX * w;
-      const tz = f.wanderZ * h;
+      const tz = (REACH + 0.04 + f.wanderZ * 0.58) * h;
       f.vx += (tx - f.group.position.x) * dt * 0.5;
       f.vz += (tz - f.group.position.z) * dt * 0.5;
 
@@ -191,7 +193,8 @@ export default class FishSwim {
 
       if (f.group.position.x < -60) f.group.position.x = w + 60;
       if (f.group.position.x > w + 60) f.group.position.x = -60;
-      if (f.group.position.z < 30) { f.group.position.z = 30; f.vz = Math.abs(f.vz); }
+      const top = h * REACH; // fish stay where small children can reach them
+      if (f.group.position.z < top) { f.group.position.z = top; f.vz = Math.abs(f.vz); }
       if (f.group.position.z > h - 30) { f.group.position.z = h - 30; f.vz = -Math.abs(f.vz); }
 
       // Face direction of travel — paper fish only rotate around Y (yaw).

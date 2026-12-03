@@ -14,10 +14,11 @@
 import { settings } from '../core/settings.js';
 
 export class SettingsPanel {
-  constructor({ container, motion, audio }) {
+  constructor({ container, motion, audio, onRecalibrate }) {
     this.container = container;
     this.motion = motion;
     this.audio = audio;
+    this.onRecalibrate=onRecalibrate;
     this.open = false;
     this._raf = null;
     this._build();
@@ -38,22 +39,17 @@ export class SettingsPanel {
         <div class="settings-scroll">
           <!-- BACKGROUND -->
           <section class="settings-section">
-            <h3>Background</h3>
+            <h3>Camera diagnostics</h3>
             <div class="settings-row">
               <div class="prev-grid">
                 <div class="prev-cell"><canvas class="prev-canvas" data-prev="raw"></canvas><div class="prev-label">Raw</div></div>
                 <div class="prev-cell"><canvas class="prev-canvas" data-prev="transformed"></canvas><div class="prev-label">Transformed</div></div>
-                <div class="prev-cell"><canvas class="prev-canvas" data-prev="background"></canvas><div class="prev-label">Background</div></div>
+                
                 <div class="prev-cell"><canvas class="prev-canvas" data-prev="mask"></canvas><div class="prev-label">Motion mask</div></div>
                 <div class="prev-cell prev-wide"><canvas class="prev-canvas" data-prev="detection"></canvas><div class="prev-label">Detection overlay</div></div>
               </div>
             </div>
-            <div class="settings-buttons">
-              <button class="btn-primary" data-act="capture-bg" type="button">Capture Background</button>
-              <button class="btn-secondary" data-act="reset-bg" type="button">Reset Background</button>
-              <span class="bg-status" data-bg-status></span>
-            </div>
-            <div class="help">Capture is taken AFTER camera rotation/flip is applied. Stand outside the frame when capturing.</div>
+            <div class="help">Hand regions are verified against the calibrated projection. Use Relearn screen to update lighting or Reset calibration to select corners again.</div>
           </section>
 
           <!-- STATS -->
@@ -68,10 +64,10 @@ export class SettingsPanel {
           <!-- CALIBRATION -->
           <section class="settings-section">
             <h3>Calibration</h3>
-            <div class="help">Adjust the 4 source corners so the projected floor matches the camera's view. 0,0 is top-left.</div>
+            <div class="help">Session calibration is locked during play. Recalibrate if you move the camera or projector.</div>
             <div class="corners-grid" data-corners></div>
             <div class="settings-buttons">
-              <button class="btn-secondary" data-act="reset-cal" type="button">Reset Calibration</button>
+              <button class="btn-secondary" data-act="reset-cal" type="button">Recalibrate (C)</button>
             </div>
           </section>
         </div>
@@ -92,7 +88,7 @@ export class SettingsPanel {
     const order = ['camera', 'detection', 'interaction', 'shadow', 'display'];
     const labels = { camera: 'Camera', detection: 'Detection', interaction: 'Interaction', shadow: 'Blue shadow', display: 'Display' };
     for (const kind of order) {
-      const items = grouped[kind];
+      const items = (grouped[kind] || []).filter(p => !['cameraRotation','cameraFlipH','cameraFlipV','useBackgroundSubtraction','darknessThreshold','showCalibrationGrid'].includes(p.key));
       if (!items) continue;
       const sec = document.createElement('section');
       sec.className = 'settings-section';
@@ -121,12 +117,11 @@ export class SettingsPanel {
         this.motion.resetBackground();
         this._refreshBgStatus();
       } else if (act === 'reset-cal') {
-        this.motion.calibrator.reset();
-        this._renderCornerControls();
+        this.onRecalibrate?.();
       } else if (act === 'reset-all') {
         settings.reset();
         this._refreshControls();
-        this.motion.calibrator.reset();
+        this.onRecalibrate?.();
         this._renderCornerControls();
         this.audio && this.audio.setMuted(!settings.get('sound'));
       }
@@ -189,6 +184,7 @@ export class SettingsPanel {
       host.appendChild(card);
     }
     host.querySelectorAll('input[data-corner]').forEach(input => {
+      input.disabled = true;
       input.addEventListener('input', () => {
         const i = +input.dataset.corner;
         const axis = +input.dataset.axis;
@@ -233,6 +229,7 @@ export class SettingsPanel {
   toggle() { this.open ? this.close() : this._open(); }
   _open() {
     this.open = true;
+    this._refreshControls();this._renderCornerControls();
     this.el.hidden = false;
     this._refreshBgStatus();
     this._startPreview();
@@ -386,12 +383,14 @@ export class SettingsPanel {
     const v = this.motion.videoElement;
     const res = v && v.videoWidth ? `${v.videoWidth}×${v.videoHeight}` : '—';
     const alive = this.motion.signal.points.filter(p => p.alive).length;
-    const bg = this.motion.background.isCaptured() ? 'captured' : 'none';
+    const bg = this.motion.projectorInput.ready ? this.motion.projectorInput.mode+' tracking' : 'not calibrated';
     const calId = this.motion.calibrator.isIdentity() ? 'identity (default)' : 'custom';
     el.innerHTML = `
       <div class="stat"><span>Camera res</span><b>${res}</b></div>
       <div class="stat"><span>Detected</span><b>${alive}</b></div>
-      <div class="stat"><span>Background</span><b>${bg}</b></div>
+      <div class="stat"><span>Tracking FPS</span><b>${this.motion.projectorInput.trackingHz.toFixed(0)}</b></div>
+      <div class="stat"><span>Detector time</span><b>${this.motion.projectorInput.sampleMs.toFixed(1)} ms</b></div>
+      <div class="stat"><span>Input</span><b>${bg}</b></div>
       <div class="stat"><span>Calibration</span><b>${calId}</b></div>
       <div class="stat"><span>Rotation</span><b>${settings.get('cameraRotation')}°  flip ${settings.get('cameraFlipH') ? 'H' : ''}${settings.get('cameraFlipV') ? 'V' : ''}</b></div>
     `;

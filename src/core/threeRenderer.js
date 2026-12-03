@@ -3,6 +3,7 @@
 // the 2D canvas so HUD / particles / ripples drawn in 2D still composite on top.
 
 import * as THREE from 'three';
+import {drawArt} from './art.js';
 
 export class ThreeRenderer {
   constructor(canvas) {
@@ -13,7 +14,7 @@ export class ThreeRenderer {
       alpha: false,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    this.renderer.setPixelRatio(1);
     this.renderer.setClearColor(new THREE.Color('#101220'), 1);
     this._size = { w: 0, h: 0 };
   }
@@ -23,6 +24,12 @@ export class ThreeRenderer {
     this._size.w = w;
     this._size.h = h;
     this.renderer.setSize(w, h, false);
+  }
+
+  makeIllustratedBackdrop(name,w,h) {
+    const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=Math.max(1,Math.round(1024*h/Math.max(1,w)));const ctx=canvas.getContext('2d');
+    if(!drawArt(ctx,name,canvas.width,canvas.height,.14))return null;
+    const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;return texture;
   }
 
   setClearColor(color) {

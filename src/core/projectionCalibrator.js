@@ -6,7 +6,6 @@
 // The mapping is a 3×3 homography solved via Gauss-Jordan elimination on the
 // 8 unknowns (a..h with h33 = 1). Cheap, computed once per change.
 
-const STORAGE_KEY = 'wiggle.calibration.v1';
 
 // Default: identity (webcam IS the floor 1:1).
 const IDENTITY_CORNERS = [[0, 0], [1, 0], [1, 1], [0, 1]];
@@ -16,17 +15,18 @@ export class ProjectionCalibrator {
   constructor() {
     this.src = IDENTITY_CORNERS.map(p => [...p]);
     this.matrix = null;
-    this._load();
+    // Session only: no saved calibration is loaded.
     this._compute();
   }
 
   /** Adjust one source corner. idx 0=TL, 1=TR, 2=BR, 3=BL. x,y in [0,1]. */
   setCorner(idx, x, y) {
+    if (this.sessionLocked) return;
     if (idx < 0 || idx > 3) return;
     this.src[idx][0] = Math.max(0, Math.min(1, x));
     this.src[idx][1] = Math.max(0, Math.min(1, y));
     this._compute();
-    this._save();
+    // Session only: do not persist geometry.
   }
 
   getCorner(idx) {
@@ -34,9 +34,10 @@ export class ProjectionCalibrator {
   }
 
   reset() {
+    if (this.sessionLocked) return;
     this.src = IDENTITY_CORNERS.map(p => [...p]);
     this._compute();
-    this._save();
+    // Session only: do not persist geometry.
   }
 
   isIdentity() {
@@ -87,18 +88,4 @@ export class ProjectionCalibrator {
     this.matrix = [M[0][8], M[1][8], M[2][8], M[3][8], M[4][8], M[5][8], M[6][8], M[7][8]];
   }
 
-  _save() {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(this.src)); } catch {}
-  }
-
-  _load() {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return;
-      const arr = JSON.parse(raw);
-      if (Array.isArray(arr) && arr.length === 4 && arr.every(p => Array.isArray(p) && p.length === 2)) {
-        this.src = arr.map(p => [Number(p[0]), Number(p[1])]);
-      }
-    } catch {}
-  }
 }

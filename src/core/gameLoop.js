@@ -33,6 +33,8 @@ export class GameLoop {
 
   pause() {
     this._paused = true;
+    if(this._rafId!==null)cancelAnimationFrame(this._rafId);
+    this._rafId=null;
   }
 
   resume() {

@@ -10,6 +10,7 @@ const PINE_COUNT = 8;
 const FLAKE_COUNT = 110;
 
 export default class SnowField {
+  static backgroundArt = 'snow';
   static title = 'Snow Field';
   static hud = null;
   static rippleColor = '#ffffff';

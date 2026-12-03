@@ -8,6 +8,7 @@ const FLOWER_COUNT = 6;
 const PETAL_COLORS = [0xff5d8f, 0xffd56b, 0xa78bff, 0x3dffa1, 0x5cc8ff, 0xff8b6c, 0xff3dd6];
 
 export default class FlowerGrow {
+  static backgroundArt = 'forest';
   static title = 'Flower Garden';
   static hud = null;
   static rippleColor = '#ffb6e1';

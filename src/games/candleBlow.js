@@ -16,6 +16,7 @@ const CAKE_PALETTES = [
 ];
 
 export default class CandleBlow {
+  static backgroundArt = 'candy';
   static title = 'Blow Out the Candles';
   static hud = null;
   static rippleColor = '#ffb066';

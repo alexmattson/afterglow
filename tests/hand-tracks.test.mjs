@@ -1,0 +1,13 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {HandTracks,OneEuro} from '../src/core/handTracks.js';
+const h=(x,y=.5,confidence=.8)=>({rawX:x,rawY:y,x,y,w:.03,h:.04,radius:.06,confidence});
+const remap=(x,y)=>x<0||x>1||y<0||y>1?null:{x,y};
+const run=(k,frames,dt=50,t0=1000)=>frames.map((hands,i)=>k.update(hands,t0+i*dt,{remap}).map(t=>({id:t.id,x:t.x,y:t.y,coasting:t.coasting})));
+test('a one-frame strong ghost never becomes a hand',()=>{const k=new HandTracks();assert(run(k,[[h(.5)],[],[],[],[]]).every(o=>!o.length));assert.equal(k.tracks.length,0);});
+test('weak detections need repeated evidence, then persist',()=>{const out=run(new HandTracks(),Array.from({length:6},()=>[h(.5,.5,.28)]));assert.deepEqual(out.map(o=>o.length),[0,0,0,1,1,1]);});
+test('a dropout shorter than the coast limit keeps the same hand moving',()=>{const frames=Array.from({length:12},(_,i)=>i===6||i===7||i===8?[]:[h(.2+i*.02)]);const out=run(new HandTracks(),frames);assert(out.slice(1).every(o=>o.length===1&&o[0].id===out[1][0].id));assert(out[7][0].coasting);assert(out[7][0].x>out[5][0].x);assert(Math.abs(out[11][0].x-.42)<.03);});
+test('a hand that really leaves is dropped within a quarter second or so',()=>{const out=run(new HandTracks(),[[h(.5)],[h(.5)],...Array.from({length:8},()=>[])]);assert.equal(out.at(-1).length,0);assert.equal(out[3].length,1);});
+test('two hands passing each other keep their identities',()=>{const n=21,out=run(new HandTracks(),Array.from({length:n},(_,i)=>[h(.3+i*.02,.5),h(.7-i*.02,.515)]),33);const a=out[2].find(t=>t.x<.5),b=out[2].find(t=>t.x>.5);assert(out.at(-1).find(t=>t.id===a.id).x>.6);assert(out.at(-1).find(t=>t.id===b.id).x<.4);});
+test('fast hands are followed rather than respawned',()=>{const out=run(new HandTracks(),Array.from({length:10},(_,i)=>[h(.1+i*.08)]),66);assert(new Set(out.slice(1).map(o=>o[0].id)).size===1);assert(out.slice(1).every(o=>o.length===1));});
+test('1 euro filter calms jitter and keeps up with motion',()=>{const still=new OneEuro();let lo=1,hi=0;for(let i=0;i<60;i++){const x=still.next(.5+(i%2?.004:-.004),.04);if(i>20){lo=Math.min(lo,x);hi=Math.max(hi,x);}}assert(hi-lo<.006,String(hi-lo));const move=new OneEuro();let x=0,y;for(let i=0;i<30;i++){x=i*.03;y=move.next(x,.04);}assert(x-y<.03,String(x-y));});

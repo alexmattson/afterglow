@@ -2,6 +2,8 @@
 // Splats accumulate on an offscreen canvas so the floor fills up with color.
 // Slow auto-fade so the floor never saturates completely.
 
+import { REACH } from '../core/reach.js';
+
 const PALETTE = [
   '#ff3d8b', '#ff8b6c', '#ffd23d', '#9bff3d',
   '#3dffa1', '#3dc8ff', '#8b3dff', '#ff3dd6',
@@ -31,6 +33,7 @@ export default class PaintSplash {
     this.paintCtx.fillStyle = '#1c1f2e';
     this.paintCtx.fillRect(0, 0, this.paint.width, this.paint.height);
     this._fadeT = 0;
+    this.flying = [];
   }
 
   resize() {
@@ -59,8 +62,19 @@ export default class PaintSplash {
       const p = points[i];
       if (!p.alive) continue;
       if (!this.motion.tryClick(p.x, p.y, 0.25, 0.06)) continue;
-      this._splash(p.x * w, p.y * h, minDim * (0.08 + Math.random() * 0.08));
+      const color = this._splash(p.x * w, p.y * h, minDim * (0.08 + Math.random() * 0.08));
+      // Small painters cannot reach the top, so some paint flies up there for them.
+      if (Math.random() < 0.45 && this.flying.length < 12) {
+        this.flying.push({ t: 0, x0: p.x * w, y0: p.y * h, color, r: minDim * (0.035 + Math.random() * 0.04),
+          x1: p.x * w + (Math.random() - 0.5) * w * 0.3, y1: h * (0.05 + Math.random() * REACH) });
+      }
     }
+    this.flying = this.flying.filter((f) => {
+      f.t += dt / 0.5;
+      if (f.t < 1) return true;
+      this._splash(f.x1, f.y1, f.r, f.color, true);
+      return false;
+    });
 
     // Very slow auto-fade — every ~3 s, draw a near-transparent dark over everything.
     this._fadeT += dt;
@@ -76,8 +90,7 @@ export default class PaintSplash {
     this.particles.update(dt);
   }
 
-  _splash(x, y, baseSize) {
-    const color = PALETTE[(Math.random() * PALETTE.length) | 0];
+  _splash(x, y, baseSize, color = PALETTE[(Math.random() * PALETTE.length) | 0], quiet = false) {
     const ctx = this.paintCtx;
 
     // Main blob
@@ -106,7 +119,7 @@ export default class PaintSplash {
       ctx.fill();
     }
 
-    this.audio.blip();
+    if (!quiet) this.audio.blip();
 
     // Sparkle particles on top
     this.particles.burst(12, () => ({
@@ -119,11 +132,18 @@ export default class PaintSplash {
       additive: true,
       drag: 0.7,
     }));
+    return color;
   }
 
   render(ctx) {
     // Composite the accumulated paint onto the 2D canvas.
     ctx.drawImage(this.paint, 0, 0, this.viewport.w, this.viewport.h);
+    for (const f of this.flying) {
+      ctx.fillStyle = f.color;
+      ctx.beginPath();
+      ctx.arc(f.x0 + (f.x1 - f.x0) * f.t, f.y0 + (f.y1 - f.y0) * (1 - (1 - f.t) ** 2), f.r * 0.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
     this.particles.render(ctx);
   }
 

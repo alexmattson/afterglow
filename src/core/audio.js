@@ -31,7 +31,9 @@ export class Audio {
       this.ctx = new AC();
       this.master = this.ctx.createGain();
       this.master.gain.value = this.muted ? 0 : 0.6;
-      this.master.connect(this.ctx.destination);
+      const compressor=this.ctx.createDynamicsCompressor();
+      compressor.threshold.value=-18; compressor.ratio.value=5;
+      this.master.connect(compressor).connect(this.ctx.destination);
     } catch {
       this.ctx = null;
     }
@@ -44,6 +46,21 @@ export class Audio {
     g.exponentialRampToValueAtTime(peak, t0 + attack);
     g.setValueAtTime(peak, t0 + attack + hold);
     g.exponentialRampToValueAtTime(0.0001, t0 + attack + hold + release);
+  }
+
+  adventure(kind, index=0, combo=1) {
+    this.ensure(); if(!this.ctx||this.muted)return;
+    const now=this.ctx.currentTime;
+    // Bound total polyphony during multi-player bursts.
+    this._sfxTimes=(this._sfxTimes||[]).filter(t=>now-t<.25);
+    if(this._sfxTimes.length>=8)return;this._sfxTimes.push(now);
+    const root=kind==='note'?[261.63,293.66,329.63,349.23,392,440,493.88,523.25][index%8]:[392,440,523.25,587.33,659.25,783.99][(index+Math.min(combo,5))%6];
+    const tone=(f,end,delay,duration,level,type='sine')=>{const t=now+delay,o=this.ctx.createOscillator(),g=this.ctx.createGain();o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(end,t+duration);this._envelope(g,t,.009,.012,duration,level);o.connect(g).connect(this.master);o.start(t);o.stop(t+duration+.03);};
+    if(kind==='bubble'){tone(root*1.7,root*.55,0,.12,.22,'triangle');tone(root*2,root*2.6,.035,.16,.10);}
+    else if(kind==='hatch'){tone(190,80,0,.15,.24,'triangle');[1,1.5,2].forEach((v,i)=>tone(root*v,root*v,.08+i*.07,.22,.12));}
+    else if(kind==='note'){tone(root,root,0,.5,.23,'triangle');tone(root*2,root*2,0,.26,.08);tone(root*3,root*3,0,.13,.035);}
+    else if(kind==='candy'){tone(root,root*1.3,0,.11,.18,'triangle');tone(root*1.5,root*1.5,.06,.18,.12);}
+    else {[1,1.25,1.5,2].forEach((v,i)=>tone(root*v,root*v,i*.045,.23,.11));}
   }
 
   pop() {

@@ -5,3 +5,6 @@ dist
 *.log
 android/
 ios/
+public/ort/
+public/mediapipe-wasm/
+tests/harness/person.jpg

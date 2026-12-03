@@ -1,3 +1,4 @@
+import {drawArt} from '../core/art.js';
 // Whack-a-Critter — top-down, BIG, lively. 0.5 s click debounce per hole.
 
 import { easeOutCubic, easeOutBack } from '../core/easing.js';
@@ -160,7 +161,7 @@ export default class WhackCritter {
           if (!p.alive) continue;
           const dx = p.x * w - hole.x;
           const dy = p.y * h - hole.y;
-          const r = this.holeR * 1.6;
+          const r = this.holeR * 1.6 + (p.radius||0)*Math.min(w,h)*.5;
           if (dx * dx + dy * dy < r * r) hit = Math.max(hit, p.intensity);
         }
         if (hit > HIT_THRESHOLD) {
@@ -243,6 +244,7 @@ export default class WhackCritter {
     bg.addColorStop(1, '#7fc66a');
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, w, h);
+    drawArt(ctx,'dino',w,h,.15);
 
     // Hole rings — pulsing, draw all first as background
     for (const hole of this.holes) {

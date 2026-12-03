@@ -1,25 +1,15 @@
-// motionEngine.js
-// Multi-person motion detection pipeline:
-//   1. Get webcam frame
-//   2. Apply camera rotation / flip
-//   3. Diff against captured background (fallback: dark-blob when no bg captured)
-//   4. Clean motion mask (threshold + small erosion via min-neighbour pass)
-//   5. Connected-component blob detection
-//   6. Filter by min/max area
-//   7. Compute centroid, bounding box, area, intensity
-//   8. Apply projection calibration (webcam normalized → projector normalized)
-//   9. Track IDs across frames by nearest-centroid matching
-//
-// Output API (unchanged for backward compat with all 11 games):
-//   signal.points[i] — { alive, x, y, intensity, cells, aspect, compactness,
-//                        bx0, by0, bx1, by1, id, size, rawX, rawY, timestamp }
-// Where x,y are PROJECTOR-space normalized 0..1 (post-mapping). rawX/rawY are
-// the source webcam coords for debug.
+// motionEngine.js — session-calibrated, person-filtered projector input.
+// Camera pixels outside the chosen quadrilateral never enter the motion mask.
+// Per-cell activity and blob centroids are mapped into projector coordinates.
+// The original game-facing signal / getMotionAt / getMotionInRect API is retained.
 
 import { settings } from '../core/settings.js';
 import { CameraTransform } from '../core/cameraTransform.js';
 import { BackgroundManager } from '../core/backgroundManager.js';
 import { ProjectionCalibrator } from '../core/projectionCalibrator.js';
+import { mapHands } from '../core/handMapping.js';
+import { HandTracks } from '../core/handTracks.js';
+import { ProjectorInput } from '../core/projectorInput.js';
 
 const SAMPLE_W = 128;
 const SAMPLE_H = 96;
@@ -56,7 +46,9 @@ export class MotionEngine {
     this.maskCtx = this.maskCanvas.getContext('2d', { willReadFrequently: true });
 
     this.background = new BackgroundManager(SAMPLE_W, SAMPLE_H);
+    this.background.reset(); // no persistent camera reference in projector mode
     this.calibrator = new ProjectionCalibrator();
+    this.projectorInput = new ProjectorInput(SAMPLE_W, SAMPLE_H, GRID_W, GRID_H);
 
     this.gridW = GRID_W;
     this.gridH = GRID_H;
@@ -68,7 +60,7 @@ export class MotionEngine {
     this._visited = new Uint8Array(SAMPLE_W * SAMPLE_H);
     this._bfs = new Int32Array(SAMPLE_W * SAMPLE_H);
 
-    this._maxPoints = 8;
+    this._maxPoints = 24;
     this._points = new Array(this._maxPoints);
     for (let i = 0; i < this._maxPoints; i++) {
       this._points[i] = {
@@ -85,6 +77,9 @@ export class MotionEngine {
       };
     }
     this._nextId = 1;
+    this.handTracks = new HandTracks();
+    this._trackEpoch = -1;
+    this._trackFrames = 0;
     this._prevBlobs = []; // for id matching
 
     this.signal = {
@@ -111,6 +106,10 @@ export class MotionEngine {
     this._clickCursor = 0;
 
     settings.subscribe((key) => {
+      if (['cameraRotation','cameraFlipH','cameraFlipV','*'].includes(key) && this.projectorInput.ready) {
+        this.projectorInput.disable(); this.signal.level=0; this.signal.grid.fill(0); this.signal.points.forEach(p=>p.alive=false);
+        setTimeout(()=>window.location.reload(),0);
+      }
       if (key === 'sampleRate' || key === '*') {
         this.sampleRate = settings.get('sampleRate');
         this.sampleInterval = 1000 / this.sampleRate;
@@ -127,7 +126,7 @@ export class MotionEngine {
     }
     try {
       this._stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 24, max: 30 } },
+        video: { facingMode: 'user', width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30, max: 30 } },
         audio: false,
       });
     } catch (err) {
@@ -165,6 +164,11 @@ export class MotionEngine {
   resume() { if (!this._running || !this._paused) return; this._paused = false; this._tick(); }
   stop() {
     this._running = false;
+    this._paused = false;
+    this._ready = false;
+    this.projectorInput.disable();
+    this.projectorInput.hands.close();
+    this.grid.fill(0); this.signal.level=0; this.signal.points.forEach(p=>p.alive=false);
     if (this._timer) { clearTimeout(this._timer); this._timer = null; }
     if (this._stream) { this._stream.getTracks().forEach(t => t.stop()); this._stream = null; }
     this.video.srcObject = null;
@@ -189,8 +193,11 @@ export class MotionEngine {
 
   _tick() {
     if (!this._running || this._paused) return;
+    const started=performance.now();
     try { this._sample(); } catch (e) { console.warn('[motion] tick error', e); }
-    this._timer = setTimeout(() => this._tick(), this.sampleInterval);
+    // Hand mode polls quickly so a new camera frame is picked up as soon as the detector is free.
+    const interval=this.projectorInput.mode==='hands'?8:this.sampleInterval;
+    this._timer = setTimeout(() => this._tick(), Math.max(1,interval-(performance.now()-started)));
   }
 
   _drawTransformedFrame() {
@@ -198,51 +205,29 @@ export class MotionEngine {
   }
 
   _sample() {
-    if (!this._ready || this.video.readyState < 2) return;
+    if (!this.projectorInput.ready) return;
+    if (!this._ready || this.video.readyState < 2) {
+      this.grid.fill(0); this.signal.level=0; this.signal.points.forEach(p=>p.alive=false); return;
+    }
 
+    if(this.projectorInput.mode==='hands'){if(!this.setupVideo)this._sampleHands();return;}
+    if(this.video.currentTime===this.projectorInput.lastTime && performance.now()-this.projectorInput.lastFrameAt<=350)return;
     this._drawTransformedFrame();
     const img = this.ctx.getImageData(0, 0, SAMPLE_W, SAMPLE_H);
     const data = img.data;
     const len = SAMPLE_W * SAMPLE_H;
 
-    // Build motion mask.
-    const threshold = settings.get('motionThreshold');
-    const useBg = settings.get('useBackgroundSubtraction') && this.background.isCaptured();
-    const darkness = Math.max(20, 140 - settings.get('darknessThreshold') * 0.6); // fallback mode
-
-    let totalActive = 0;
-    let sumX = 0, sumY = 0;
-    for (let i = 0; i < this.grid.length; i++) {
-      this.grid[i] = 0;
-      this._cellAccum[i] = 0;
+    // Person motion inside the calibrated quadrilateral, sampled in camera space.
+    const lookup = this.projectorInput.lookup;
+    const activeMask = this.projectorInput.sample(this.video, data, settings.get('motionThreshold'));
+    let totalActive = 0, sumX = 0, sumY = 0;
+    this.grid.fill(0); this._cellAccum.fill(0);
+    for (let i = 0; i < len; i++) {
+      const cell = lookup.cell[i];
+      const active = cell >= 0 && activeMask[i] ? 1 : 0;
+      this.mask[i] = active;
+      if (active) { this._cellAccum[cell]++; totalActive++; sumX += lookup.px[i]; sumY += lookup.py[i]; }
     }
-    const cellW = SAMPLE_W / GRID_W;
-    const cellH = SAMPLE_H / GRID_H;
-
-    for (let y = 0; y < SAMPLE_H; y++) {
-      const gyBase = ((y / cellH) | 0) * GRID_W;
-      for (let x = 0; x < SAMPLE_W; x++) {
-        const i = y * SAMPLE_W + x;
-        const o = i * 4;
-        const gray = (data[o] + data[o + 1] + data[o + 2]) * 0.3333;
-        let active = 0;
-        if (useBg) {
-          const diff = gray - this.background.frame[i];
-          if ((diff < -threshold) || (diff > threshold)) active = 1;
-        } else {
-          if (gray < darkness) active = 1;
-        }
-        this.mask[i] = active;
-        if (active) {
-          const gx = (x / cellW) | 0;
-          this._cellAccum[gyBase + gx]++;
-          totalActive++;
-          sumX += x;
-          sumY += y;
-        }
-      }
-    }
-
     // Fill mask canvas (visible blue pixels for debug preview).
     const showMask = settings.get('showMaskPreview');
     if (showMask) {
@@ -257,16 +242,16 @@ export class MotionEngine {
     }
 
     // Normalize grid intensities.
-    const cellPixels = cellW * cellH;
+    // Normalize each projector-space cell by its own camera sample count.
     for (let i = 0; i < this._cellAccum.length; i++) {
-      this.grid[i] = Math.min(1, (this._cellAccum[i] / cellPixels) * 1.4);
+      this.grid[i] = Math.min(1, (this._cellAccum[i] / Math.max(1, lookup.counts[i])) * 1.4);
     }
 
-    const level = Math.min(1, totalActive / (len * 0.18));
+    const level = Math.min(1, totalActive / (Math.max(1, lookup.area) * 0.18));
     let cx = 0.5, cy = 0.5;
     if (totalActive > 30) {
-      cx = sumX / totalActive / SAMPLE_W;
-      cy = sumY / totalActive / SAMPLE_H;
+      cx = sumX / totalActive;
+      cy = sumY / totalActive;
     }
     cx = this._lastCentroid.x * 0.5 + cx * 0.5;
     cy = this._lastCentroid.y * 0.5 + cy * 0.5;
@@ -283,11 +268,58 @@ export class MotionEngine {
 
     // Find blobs via connected-component flood fill.
     this._findBlobs();
+    for(const p of this._points){if(!p.alive)continue;const gx=Math.min(GRID_W-1,Math.floor(p.x*GRID_W)),gy=Math.min(GRID_H-1,Math.floor(p.y*GRID_H));this.grid[gy*GRID_W+gx]=Math.max(this.grid[gy*GRID_W+gx],p.intensity);}
+  }
+
+  _sampleHands(video=this.video) {
+    const input=this.projectorInput, tracker=input.hands;
+    tracker.submit(video);
+    input.trackingHz=performance.now()-tracker.resultAt<=500?tracker.hz:0;
+    input.sampleMs=tracker.ms;input.lastError=tracker.error;
+    const tracks=this.handTracks;
+    if(tracker.epoch!==this._trackEpoch){tracks.reset();this._trackEpoch=tracker.epoch;this._trackFrames=0;}
+    if(!tracker.fresh()){tracks.reset();if(this._points.some(p=>p.alive))this._publishHands([]);return;}
+    if(tracker.frames===this._trackFrames)return;
+    tracks.update(mapHands(tracker.current(),this.calibrator),tracker.frameAt,{
+      aspect:video.videoWidth/video.videoHeight||16/9,
+      remap:(x,y,w,h)=>mapHands([{x,y,w,h}],this.calibrator)[0]||null,
+    });
+    this._trackFrames=tracker.frames;
+    this.recorder?.result(tracker,tracks.alive());
+    this._publishHands(tracks.alive().map(k=>({...k.hand,rawX:k.rawX,rawY:k.rawY,x:k.x,y:k.y,id:k.id})));
+  }
+
+  /** Preview mode: mouse positions in game space stand in for tracked hands. */
+  setPointers(list) {
+    this._publishHands(list.map((p,i)=>({rawX:p.x,rawY:p.y,x:p.x,y:p.y,w:.03,h:.04,radius:.06,id:i+1})));
+  }
+
+  _publishHands(found) {
+    found=found.slice(0,this._maxPoints);
+    this.grid.fill(0);this.mask.fill(0);
+    let sx=0,sy=0;
+    for(let i=0;i<this._points.length;i++){
+      const p=this._points[i],h=found[i];
+      if(!h){p.alive=false;p.intensity=0;continue;}
+      const {x,y}=h;
+      Object.assign(p,h,{_smX:x,_smY:y,alive:true,intensity:1,size:Math.max(.006,h.radius*h.radius),cells:32,aspect:1,compactness:1,bx0:h.rawX-h.w/2,by0:h.rawY-h.h/2,bx1:h.rawX+h.w/2,by1:h.rawY+h.h/2,timestamp:performance.now()/1000});
+      sx+=x;sy+=y;
+      // Grid-based games get the same hand-region signal, with a small hit radius.
+      for(let gy=0;gy<GRID_H;gy++)for(let gx=0;gx<GRID_W;gx++){
+        const dist=Math.hypot((gx+.5)/GRID_W-x,(gy+.5)/GRID_H-y);
+        const k=gy*GRID_W+gx;this.grid[k]=Math.max(this.grid[k],Math.max(0,1-dist/Math.max(.12,h.radius)));
+      }
+    }
+    const cx=found.length?sx/found.length:this._lastCentroid.x,cy=found.length?sy/found.length:this._lastCentroid.y;
+    this.signal.level=found.length?Math.min(1,found.length*.5):0;
+    this.signal.delta.x=found.length?(cx-this._lastCentroid.x)*6:0;
+    this.signal.delta.y=found.length?(cy-this._lastCentroid.y)*6:0;
+    this.signal.centroid.x=cx;this.signal.centroid.y=cy;this._lastCentroid={x:cx,y:cy};
   }
 
   _findBlobs() {
-    const minA = settings.get('minBlobArea');
-    const maxA = settings.get('maxBlobArea');
+    const minA = Math.max(3,Math.min(settings.get('minBlobArea'), Math.round(this.projectorInput.lookup.area*.003)));
+    const maxA = Math.min(settings.get('maxBlobArea'), Math.max(minA,Math.floor(this.projectorInput.lookup.area*.70)));
     const maxPts = Math.min(this._maxPoints, settings.get('maxHeads'));
     const smoothing = settings.get('blobSmoothing');
 
@@ -334,8 +366,8 @@ export class MotionEngine {
           const aspect = Math.min(bbW, bbH) / Math.max(bbW, bbH);
           const compact = area / (bbW * bbH);
           found.push({
-            rawX: (sumX / area) / w,
-            rawY: (sumY / area) / h,
+            rawX: (sumX / area + .5) / w,
+            rawY: (sumY / area + .5) / h,
             bx0: minX / w, by0: minY / h, bx1: (maxX + 1) / w, by1: (maxY + 1) / h,
             area, aspect, compact,
           });
@@ -370,6 +402,8 @@ export class MotionEngine {
       if (i >= found.length) { p.alive = false; continue; }
       const blob = found[i];
       const mapped = this.calibrator.map(blob.rawX, blob.rawY);
+      mapped.x = Math.max(0, Math.min(1, mapped.x));
+      mapped.y = Math.max(0, Math.min(1, mapped.y));
 
       // Continue ID from previous frame if matched
       let id;
@@ -401,7 +435,9 @@ export class MotionEngine {
       p.cells = blob.area; // legacy field name (was grid cells, now pixel count)
       p.aspect = blob.aspect;
       p.compactness = blob.compact;
-      p.intensity = Math.min(1, blob.area / 400);
+      // Small hands and feet must exceed original game hit thresholds.
+      // Scale by calibrated area, not the entire webcam frame.
+      p.intensity = Math.min(1, Math.max(.22, blob.area / Math.max(24, this.projectorInput.lookup.area * .012)));
       p.timestamp = now;
     }
 

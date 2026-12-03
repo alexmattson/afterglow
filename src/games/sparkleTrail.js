@@ -1,3 +1,4 @@
+import {drawArt} from '../core/art.js';
 // Magic Sparkle Trail — emit at each motion point. Pure black.
 
 export default class SparkleTrail {
@@ -66,6 +67,7 @@ export default class SparkleTrail {
     bg.addColorStop(1, `hsl(${(this.bgHue + 60) % 360}, 70%, 75%)`);
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, w, h);
+    drawArt(ctx,'space',w,h,.15);
     this.particles.render(ctx);
   }
 

@@ -1,0 +1,14 @@
+// Example: drive experiences with the mouse in preview mode and take screenshots.
+// Usage: node tests/harness/preview.mjs <output folder> [title]
+import {createRequire} from 'node:module';const require=createRequire(process.env.HOME+'/.claude/skills/gstack/node_modules/');const {chromium}=await import('playwright-core').catch(()=>require('playwright-core'));const S=process.argv[2],only=process.argv[3];
+const b=await chromium.launch({channel:'chrome',headless:true,args:['--use-angle=metal','--enable-gpu']});const p=await b.newPage({viewport:{width:1280,height:720}});const logs=new Set();p.on('console',m=>['error','warning'].includes(m.type())&&logs.add(m.text().slice(0,700)));p.on('pageerror',e=>logs.add('ERR '+e.message+(e.stack||'').slice(0,300)));
+await p.goto(process.env.APP||'http://localhost:5173/');await p.waitForTimeout(800);await p.click('#preview-games');await p.click('#preview-dialog [value=preview]');await p.waitForTimeout(3500);
+const wave=async s=>{const t=Date.now();while(Date.now()-t<s*1000){const a=(Date.now()-t)/1000;await p.mouse.move(640+430*Math.sin(a*1.1),500+130*Math.sin(a*2.3));await p.waitForTimeout(16);}};
+const fps=()=>p.evaluate(()=>new Promise(r=>{let n=0;const t=performance.now(),f=()=>{n++;performance.now()-t<1500?requestAnimationFrame(f):r(+(n/1.5).toFixed(1))};requestAnimationFrame(f)}));
+for(const g of ['Deep Glow','Moon Garden']){if(only&&g!==only)continue;const k=g[0];
+await p.evaluate(g=>document.querySelector(`[aria-label="Play ${g}"]`).click(),g);await p.waitForFunction(()=>__scene.current?.ready||__scene.current?.failed,null,{timeout:20000}).catch(()=>console.log('NOT READY'));await p.waitForTimeout(1800);await p.screenshot({path:`${S}/${k}1.png`});
+await wave(5);await p.screenshot({path:`${S}/${k}2.png`});console.log(g,'fps',await fps());
+if(k==='D'){await p.evaluate(()=>{__scene.current.light=.8});await wave(6);await p.screenshot({path:`${S}/D3.png`});await p.evaluate(()=>{__scene.current.light=1});await wave(9);await p.screenshot({path:`${S}/D4.png`});await wave(5);await p.screenshot({path:`${S}/D5.png`});console.log('whale fps',await fps(),await p.evaluate(()=>[__scene.current.phase,__scene.current.light]));}
+else{await wave(14);console.log('planted',await p.evaluate(()=>__scene.current.planted));await p.screenshot({path:`${S}/M3.png`});await p.evaluate(()=>{const g=__scene.current;for(let i=0;i<900&&g.planted<80;i++){const x=Math.random(),y=.42+Math.random()*.5;g.plant(g.spot(x,y),i);}});await p.waitForTimeout(4600);await p.screenshot({path:`${S}/M4.png`});await p.waitForTimeout(7500);await p.mouse.move(800,430);await p.waitForTimeout(900);await p.screenshot({path:`${S}/M5.png`});console.log('wake fps',await fps(),await p.evaluate(()=>__scene.current.phase));}
+await p.keyboard.press('h');await p.waitForTimeout(900);}
+console.log([...logs].slice(0,8).join('\n---\n'));await b.close();

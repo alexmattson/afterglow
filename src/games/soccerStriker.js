@@ -1,4 +1,7 @@
-// Soccer Striker — floor-style: full pitch, two goals, Home vs Visitor scoring.
+// Soccer Striker — sideways pitch below the reach line, goals left and right,
+// scoreboard in the stadium above. Yellow defends the left goal, blue the right.
+
+import { REACH } from '../core/reach.js';
 
 const ROUND_SECONDS = 120;
 
@@ -32,21 +35,20 @@ export default class SoccerStriker {
   resize() { this._layout(); }
 
   _layout() {
-    const w = this.viewport.w;
-    const h = this.viewport.h;
-    const goalW = Math.min(w * 0.45, 220);
-    const goalH = 38;
-    // Top goal (Visitor target) and bottom goal (Home target). Anyone-can-score
-    // floor-game style: kicking the ball into a goal credits the OPPOSITE side.
-    this.goalTop = { x: (w - goalW) / 2, y: 0, w: goalW, h: goalH };
-    this.goalBottom = { x: (w - goalW) / 2, y: h - goalH, w: goalW, h: goalH };
-
-    this.ball.r = Math.max(28, Math.min(56, Math.min(w, h) * 0.075));
+    const { w, h } = this.viewport;
+    const top = h * (REACH + 0.02);
+    const pitch = this.pitch = { x: 0, y: top, w, h: h - top };
+    const goalH = pitch.h * 0.5;
+    const goalW = Math.max(36, w * 0.045);
+    const y = pitch.y + (pitch.h - goalH) / 2;
+    this.goalLeft = { x: 0, y, w: goalW, h: goalH };
+    this.goalRight = { x: w - goalW, y, w: goalW, h: goalH };
+    this.ball.r = Math.max(28, Math.min(60, Math.min(w, h) * 0.075));
   }
 
-  _resetBall(toCenter = true) {
+  _resetBall() {
     this.ball.x = this.viewport.w / 2;
-    this.ball.y = this.viewport.h / 2;
+    this.ball.y = this.pitch.y + this.pitch.h / 2;
     this.ball.vx = 0;
     this.ball.vy = 0;
     this.ball.spin = 0;
@@ -74,8 +76,16 @@ export default class SoccerStriker {
     const b = this.ball;
     const points = this.motion.signal.points;
 
+    // One goal counts once: the ball rests in the net, then returns to the middle.
+    if (this.celebrate > 0) {
+      this.celebrate = Math.max(0, this.celebrate - dt);
+      if (this.celebrate === 0) this._resetBall();
+      this.particles.update(dt);
+      return;
+    }
+
     this.timeLeft = Math.max(0, this.timeLeft - dt);
-    if (this.timeLeft <= 0) this._endRound();
+    if (this.timeLeft <= 0) { this._endRound(); return; }
 
     // Each motion point near the ball applies an outward impulse.
     for (let i = 0; i < points.length; i++) {
@@ -106,30 +116,28 @@ export default class SoccerStriker {
       }));
     }
 
-    // Very low friction so the ball keeps zooming and bouncing once kicked.
-    b.vx *= 1 - dt * 0.12;
-    b.vy *= 1 - dt * 0.12;
+    // Low friction keeps the ball lively; the cap keeps it catchable.
+    b.vx *= 1 - dt * 0.25;
+    b.vy *= 1 - dt * 0.25;
+    const speed = Math.hypot(b.vx, b.vy);
+    const cap = w * 0.75;
+    if (speed > cap) { b.vx *= cap / speed; b.vy *= cap / speed; }
     b.spin *= 1 - dt * 0.6;
     b.x += b.vx * dt;
     b.y += b.vy * dt;
     b.spin += b.vx * 0.02;
 
-    // Side walls — energetic bounce (0.92 restitution, no energy lost from drag here)
-    if (b.x < b.r) { b.x = b.r; b.vx = Math.abs(b.vx) * 0.92; this.audio.thud(); }
-    if (b.x > w - b.r) { b.x = w - b.r; b.vx = -Math.abs(b.vx) * 0.92; this.audio.thud(); }
+    const top = this.pitch.y + b.r;
+    if (b.y < top) { b.y = top; b.vy = Math.abs(b.vy) * 0.92; this.audio.thud(); }
+    if (b.y > h - b.r) { b.y = h - b.r; b.vy = -Math.abs(b.vy) * 0.92; this.audio.thud(); }
 
-    // Top / bottom walls — except through the goal mouth
-    const inTopGoalX = b.x > this.goalTop.x && b.x < this.goalTop.x + this.goalTop.w;
-    const inBotGoalX = b.x > this.goalBottom.x && b.x < this.goalBottom.x + this.goalBottom.w;
-
-    if (b.y < b.r && !inTopGoalX) { b.y = b.r; b.vy = Math.abs(b.vy) * 0.92; this.audio.thud(); }
-    if (b.y > h - b.r && !inBotGoalX) { b.y = h - b.r; b.vy = -Math.abs(b.vy) * 0.92; this.audio.thud(); }
-
-    // Goal detection
-    if (inTopGoalX && b.y < this.goalTop.h * 0.6) this._goal('home');
-    else if (inBotGoalX && b.y > h - this.goalBottom.h * 0.6) this._goal('away');
-
-    if (this.celebrate > 0) this.celebrate = Math.max(0, this.celebrate - dt);
+    // End walls bounce, except through the goal mouths.
+    const goal = this.goalLeft;
+    const inMouth = b.y > goal.y && b.y < goal.y + goal.h;
+    if (inMouth && b.x < goal.w) this._goal('away');
+    else if (inMouth && b.x > w - goal.w) this._goal('home');
+    else if (!inMouth && b.x < b.r) { b.x = b.r; b.vx = Math.abs(b.vx) * 0.92; this.audio.thud(); }
+    else if (!inMouth && b.x > w - b.r) { b.x = w - b.r; b.vx = -Math.abs(b.vx) * 0.92; this.audio.thud(); }
 
     this.particles.update(dt);
   }
@@ -151,7 +159,6 @@ export default class SoccerStriker {
       gravity: 200,
       drag: 0.45,
     }));
-    setTimeout(() => { if (!this.roundOver) this._resetBall(); }, 800);
   }
 
   _endRound() {
@@ -169,47 +176,46 @@ export default class SoccerStriker {
     const w = this.viewport.w;
     const h = this.viewport.h;
 
+    const P = this.pitch;
+    // ---- Stadium ----
+    const sky = ctx.createLinearGradient(0, 0, 0, P.y);
+    sky.addColorStop(0, '#14264d'); sky.addColorStop(1, '#2b4f86');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, w, P.y);
+    const step = Math.max(18, w / 70);
+    for (let row = 0; row < 3; row++) for (let i = 0; i * step < w; i++) {
+      ctx.fillStyle = ['#ff8b6c', '#ffd23d', '#a4d4ff', '#c9b6ff', '#7bf0c8'][(i * 7 + row * 3) % 5] + '70';
+      ctx.beginPath();
+      ctx.arc((i + (row % 2) / 2) * step, P.y - 14 - row * step * 0.8, step * 0.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
     // ---- Pitch ----
     ctx.fillStyle = '#2f8a2f';
-    ctx.fillRect(0, 0, w, h);
-
-    // mowing stripes (cheap: alternating darker bands)
+    ctx.fillRect(P.x, P.y, P.w, P.h);
     ctx.fillStyle = 'rgba(0, 0, 0, 0.08)';
-    const stripeH = Math.max(40, h / 12);
-    for (let y = 0; y < h; y += stripeH * 2) {
-      ctx.fillRect(0, y, w, stripeH);
-    }
+    const stripe = w / 12;
+    for (let x = 0; x < w; x += stripe * 2) ctx.fillRect(x, P.y, stripe, P.h);
 
     // ---- Markings ----
     ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 3;
-    const margin = 14;
-    ctx.strokeRect(margin, margin, w - margin * 2, h - margin * 2);
-
-    // halfway line
+    ctx.lineWidth = 4;
+    const m = 8, my = P.y + P.h / 2;
+    ctx.strokeRect(m, P.y + m, w - m * 2, P.h - m * 2);
     ctx.beginPath();
-    ctx.moveTo(margin, h / 2);
-    ctx.lineTo(w - margin, h / 2);
+    ctx.moveTo(w / 2, P.y + m);
+    ctx.lineTo(w / 2, h - m);
     ctx.stroke();
-    // center circle + spot
     ctx.beginPath();
-    ctx.arc(w / 2, h / 2, Math.min(w, h) * 0.08, 0, Math.PI * 2);
+    ctx.arc(w / 2, my, P.h * 0.17, 0, Math.PI * 2);
     ctx.stroke();
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(w / 2, h / 2, 3, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Top penalty box
-    const boxW = Math.min(w * 0.55, 280);
-    const boxH = Math.min(h * 0.16, 100);
-    drawPenaltyBox(ctx, (w - boxW) / 2, margin, boxW, boxH, 'top');
-    // Bottom penalty box
-    drawPenaltyBox(ctx, (w - boxW) / 2, h - margin - boxH, boxW, boxH, 'bottom');
+    const boxW = w * 0.13, boxH = P.h * 0.72;
+    ctx.strokeRect(m, my - boxH / 2, boxW, boxH);
+    ctx.strokeRect(w - m - boxW, my - boxH / 2, boxW, boxH);
 
     // ---- Goals ----
-    drawGoal(ctx, this.goalTop, 'top');
-    drawGoal(ctx, this.goalBottom, 'bottom');
+    drawGoal(ctx, this.goalLeft, '#ffe680');
+    drawGoal(ctx, this.goalRight, '#a4d4ff');
 
     // ---- Ball trail ----
     const b = this.ball;
@@ -258,7 +264,7 @@ export default class SoccerStriker {
     this.particles.render(ctx);
 
     // ---- Scoreboard ----
-    drawScoreboard(ctx, w, this.timeLeft, this.home, this.away);
+    drawScoreboard(ctx, w, P.y, this.timeLeft, this.home, this.away);
 
     if (this.celebrate > 0) {
       ctx.save();
@@ -268,7 +274,7 @@ export default class SoccerStriker {
       ctx.textAlign = 'center';
       ctx.shadowColor = 'rgba(0,0,0,0.6)';
       ctx.shadowBlur = 16;
-      ctx.fillText('GOAL!', w / 2, h / 2 + 20);
+      ctx.fillText('GOAL!', w / 2, P.y + P.h / 2 + 20);
       ctx.restore();
     }
 
@@ -283,8 +289,8 @@ export default class SoccerStriker {
         this.home === this.away
           ? 'Draw!'
           : this.home > this.away
-          ? 'Home wins!'
-          : 'Visitor wins!';
+          ? 'Yellow wins!'
+          : 'Blue wins!';
       ctx.fillText(winner, w / 2, h * 0.4);
       ctx.font = 'bold 48px system-ui, sans-serif';
       ctx.fillStyle = '#ffe680';
@@ -299,86 +305,45 @@ export default class SoccerStriker {
   destroy() {}
 }
 
-function drawPenaltyBox(ctx, x, y, w, h, side) {
-  ctx.strokeRect(x, y, w, h);
-  // small 6-yard box
-  const smallW = w * 0.45;
-  const smallH = h * 0.45;
-  if (side === 'top') ctx.strokeRect(x + (w - smallW) / 2, y, smallW, smallH);
-  else ctx.strokeRect(x + (w - smallW) / 2, y + (h - smallH), smallW, smallH);
-
-  // penalty spot
-  ctx.fillStyle = '#ffffff';
-  ctx.beginPath();
-  ctx.arc(x + w / 2, side === 'top' ? y + h * 0.72 : y + h * 0.28, 2.5, 0, Math.PI * 2);
-  ctx.fill();
-
-  // arc
-  ctx.beginPath();
-  if (side === 'top') ctx.arc(x + w / 2, y + h * 0.72, h * 0.32, 0, Math.PI, true);
-  else ctx.arc(x + w / 2, y + h * 0.28, h * 0.32, 0, Math.PI, false);
-  ctx.stroke();
-}
-
-function drawGoal(ctx, goal, side) {
-  // goal mouth: a semi-transparent rectangle + net pattern
+function drawGoal(ctx, goal, color) {
   ctx.save();
   ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
   ctx.fillRect(goal.x, goal.y, goal.w, goal.h);
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
   ctx.lineWidth = 1;
-  for (let i = 0; i <= 8; i++) {
-    const x = goal.x + (goal.w / 8) * i;
-    ctx.beginPath();
-    ctx.moveTo(x, goal.y);
-    ctx.lineTo(x, goal.y + goal.h);
-    ctx.stroke();
-  }
-  for (let i = 0; i <= 4; i++) {
-    const y = goal.y + (goal.h / 4) * i;
-    ctx.beginPath();
-    ctx.moveTo(goal.x, y);
-    ctx.lineTo(goal.x + goal.w, y);
-    ctx.stroke();
-  }
-  // posts
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(goal.x - 4, goal.y, 4, goal.h);
-  ctx.fillRect(goal.x + goal.w, goal.y, 4, goal.h);
-  if (side === 'top') ctx.fillRect(goal.x - 4, goal.y + goal.h, goal.w + 8, 4);
-  else ctx.fillRect(goal.x - 4, goal.y - 4, goal.w + 8, 4);
+  ctx.beginPath();
+  for (let i = 1; i < 4; i++) { const x = goal.x + (goal.w / 4) * i; ctx.moveTo(x, goal.y); ctx.lineTo(x, goal.y + goal.h); }
+  for (let i = 1; i < 10; i++) { const y = goal.y + (goal.h / 10) * i; ctx.moveTo(goal.x, y); ctx.lineTo(goal.x + goal.w, y); }
+  ctx.stroke();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 8;
+  ctx.strokeRect(goal.x, goal.y, goal.w, goal.h);
   ctx.restore();
 }
 
-function drawScoreboard(ctx, w, timeLeft, home, away) {
-  const sbW = 220;
-  const sbH = 36;
+function drawScoreboard(ctx, w, bandH, timeLeft, home, away) {
+  const sbH = Math.min(130, bandH * 0.56);
+  const sbW = Math.min(w - 40, sbH * 4.6);
   const x = (w - sbW) / 2;
-  const y = 56;
+  const y = (bandH - sbH) / 2 - bandH * 0.1;
+  const mid = y + sbH / 2;
   ctx.save();
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.78)';
-  roundRect(ctx, x, y, sbW, sbH, 6);
+  ctx.fillStyle = 'rgba(6, 14, 34, 0.86)';
+  roundRect(ctx, x, y, sbW, sbH, sbH * 0.2);
   ctx.fill();
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
-  ctx.lineWidth = 1;
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+  ctx.lineWidth = 2;
   ctx.stroke();
-
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 16px ui-monospace, Menlo, monospace';
-  ctx.fillText(formatTime(timeLeft), x + 46, y + sbH / 2);
-
+  ctx.font = `900 ${sbH * 0.6}px system-ui, sans-serif`;
   ctx.fillStyle = '#ffe680';
-  ctx.font = 'bold 18px system-ui, sans-serif';
-  ctx.fillText(String(home), x + 118, y + sbH / 2 - 1);
+  ctx.fillText(String(home), x + sbW * 0.18, mid);
   ctx.fillStyle = '#a4d4ff';
-  ctx.fillText(String(away), x + 178, y + sbH / 2 - 1);
-
-  ctx.font = '9px system-ui, sans-serif';
-  ctx.fillStyle = 'rgba(255,255,255,0.65)';
-  ctx.fillText('HOME', x + 118, y + sbH - 6);
-  ctx.fillText('VISITOR', x + 178, y + sbH - 6);
+  ctx.fillText(String(away), x + sbW * 0.82, mid);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = `800 ${sbH * 0.36}px system-ui, sans-serif`;
+  ctx.fillText(formatTime(timeLeft), w / 2, mid);
   ctx.restore();
 }
 

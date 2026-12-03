@@ -5,7 +5,7 @@
 
 import { settings } from './settings.js';
 
-const MAX_SHADOWS = 8;
+const MAX_SHADOWS = 24;
 
 export class DetectionShadowLayer {
   constructor({ motion, viewport }) {

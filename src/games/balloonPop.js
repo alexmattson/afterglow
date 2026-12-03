@@ -1,3 +1,4 @@
+import {drawArt} from '../core/art.js';
 // Pop the Balloons — floor-projection style.
 // Big, lively, top-down balloons scattered across the floor.
 // 0.5 s position-based debounce so each stomp pops one balloon, not five.
@@ -116,7 +117,7 @@ export default class BalloonPop {
         if (!p.alive) continue;
         const dx = p.x * w - b.x;
         const dy = p.y * h - b.y;
-        const r = b.size * 1.0;
+        const r = b.size + (p.radius||0)*Math.min(w,h)*.5;
         if (dx * dx + dy * dy < r * r) hit = Math.max(hit, p.intensity);
       }
       if (hit > POP_THRESHOLD) {
@@ -155,6 +156,8 @@ export default class BalloonPop {
     this.hud.setScore(this.score, this.best);
     this.popups.push({ x: b.x, y: b.y, text: `+${pts}`, life: 1.1, color: b.color });
     this.audio.pop();
+    this.audio.adventure?.('bubble',this.combo,this.combo);
+    if(this.combo%5===0)this.audio.cheer?.();
     if (this.combo >= 3) this.shake = Math.min(0.8, this.combo * 0.08);
 
     // Big colorful burst — scaled to balloon size.
@@ -199,6 +202,7 @@ export default class BalloonPop {
     bg.addColorStop(1, '#c9eaff');
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, w, h);
+    drawArt(ctx,'candy',w,h,.15);
     // confetti dots scattered
     ctx.fillStyle = 'rgba(255,255,255,0.55)';
     for (let i = 0; i < 50; i++) {

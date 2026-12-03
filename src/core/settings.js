@@ -58,7 +58,7 @@ const PARAMS = [
 
   // DETECTION
   { key: 'useBackgroundSubtraction', label: 'Background subtraction', kind: 'detection', type: 'bool', help: 'Use captured background reference for motion detection. Falls back to dark-blob if OFF or no background captured.' },
-  { key: 'motionThreshold',  label: 'Motion threshold',  min: 8,    max: 80,    step: 1,    kind: 'detection', help: 'Pixel diff vs background. Lower = more sensitive.' },
+  { key: 'motionThreshold',  label: 'Motion threshold',  min: 8,    max: 80,    step: 1,    kind: 'detection', help: 'Frame-to-frame color change. Lower = more sensitive.' },
   { key: 'darknessThreshold',label: 'Darkness threshold (fallback)', min: 30, max: 180, step: 1, kind: 'detection' },
   { key: 'minBlobArea',      label: 'Min blob area (px)', min: 8,    max: 2000,  step: 4,    kind: 'detection', help: 'Smaller blobs are ignored as noise.' },
   { key: 'maxBlobArea',      label: 'Max blob area (px)', min: 200,  max: 12000, step: 50,   kind: 'detection', help: 'Larger blobs are ignored (e.g. light flips).' },
