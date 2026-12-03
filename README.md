@@ -14,6 +14,8 @@
 
 Afterglow turns any projector wall or TV into an interactive game. Put a laptop where its webcam can see the screen, and the picture starts reacting to people's hands. Several people can play at once.
 
+<img src="docs/images/gallery.jpg" alt="The Afterglow game gallery showing all nine games" width="100%">
+
 **You need:** a laptop with a webcam, and a projector or TV. That's all. There are no controllers, headsets, special sensors or touchscreen.
 
 1. **Connect** the laptop to the projector or TV, and point its webcam at the whole picture.
@@ -25,8 +27,6 @@ Nine games are built in. They are made for children, need almost no reading, and
 ## The games
 
 Each is a complete experience with its own look, rules, music and ending.
-
-<img src="docs/images/gallery.jpg" alt="The Afterglow game gallery showing all nine games" width="100%">
 
 ### Deep Glow
 *Stir a dark sea until it shines.*
