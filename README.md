@@ -132,7 +132,7 @@ Afterglow is a working prototype. All nine worlds play from start to finish, and
 
 ## Credits
 
-Afterglow grew out of [iPlay](https://github.com/seancreative/iplay) by Sean Tan, whose floor-projection games and motion engine were the starting point. Sean's original commit is kept in this repository's history.
+Afterglow grew out of [iPlay](https://github.com/seancreative/iplay) by Sean Tan, whose floor-projection games and motion engine were the starting point.
 
 | What | Source |
 |---|---|
