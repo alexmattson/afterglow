@@ -27,6 +27,8 @@ npm --prefix desktop run mac
 
 This writes two disk images to `desktop/release/`: `arm64` for Apple silicon Macs (M1 and later) and `x64` for Intel Macs. They need macOS 13 or later. `npm --prefix desktop start` runs the app without packaging it.
 
+To release a new version, change `version` in `desktop/package.json`, commit, then push a matching tag such as `v0.1.0`. GitHub builds both disk images and publishes them with the text in `desktop/release-notes.md`.
+
 **Installing it:** open the disk image, drag Afterglow to Applications and open it. Allow the camera when macOS asks.
 
 The app isn't signed with an Apple developer certificate, so macOS blocks a downloaded copy the first time. Try to open it once, then go to **System Settings > Privacy & Security**, scroll down and choose **Open Anyway**.
