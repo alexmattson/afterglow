@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Turn any wall into a living world: nine interactive projection experiences for children, played with bare hands.",
+  "description": "Interactive projector games for kids with just a laptop and a TV. Webcam hand tracking, no touchscreen or sensors.",
   "license": "PolyForm-Noncommercial-1.0.0",
   "scripts": {
     "dev": "vite",
@@ -28,5 +28,15 @@
     "@capacitor/cli": "^6.1.2",
     "@capacitor/core": "^6.1.2",
     "@capacitor/preferences": "^6.0.2"
-  }
+  },
+  "keywords": [
+    "interactive-projector",
+    "projector-games",
+    "interactive-wall",
+    "hand-tracking",
+    "motion-games",
+    "webcam",
+    "kids-games",
+    "tv"
+  ]
 }

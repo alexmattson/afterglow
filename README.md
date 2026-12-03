@@ -2,27 +2,29 @@
 
 <img src="docs/images/welcome.jpg" alt="The Afterglow welcome screen: Make your world come to life, over a glowing enchanted forest with pictures of four games" width="100%">
 
-# Afterglow
+# Afterglow: interactive projector games with just a laptop and a TV
 
-### Point a laptop at a screen. The screen becomes a game you play with your hands.
+### Point a laptop at your TV or projector, and the screen becomes a game you play with your hands.
 
-[The games](#the-games) · [Try it](#try-it) · [Set up your room](docs/guide.md)
+[The games](#the-games) · [Try it](#try-it) · [Questions](#questions) · [Set up your room](docs/guide.md)
 
 </div>
 
 ## What it is
 
-Afterglow turns any projector wall or TV into an interactive game. Put a laptop where its webcam can see the screen, and the picture starts reacting to people's hands. Several people can play at once.
+You may have seen interactive projector games in a museum, a play center or a children's hospital: kids reach for the wall and the picture reacts. Those usually run on a special projector with built-in sensors.
+
+**Afterglow does it with a laptop and a TV you already own.** The laptop's webcam watches the screen, finds people's hands and turns them into the controls. It works on a projector wall too, and several people can play at once.
 
 <img src="docs/images/gallery.jpg" alt="The Afterglow game gallery showing all nine games" width="100%">
 
-**You need:** a laptop with a webcam, and a projector or TV. That's all. There are no controllers, headsets, special sensors or touchscreen.
+**You need:** a laptop with a webcam, and a TV or projector. That's all. There's no interactive projector, touchscreen, motion sensor, controller or headset to buy.
 
-1. **Connect** the laptop to the projector or TV, and point its webcam at the whole picture.
+1. **Connect** the laptop to the TV or projector, and point its webcam at the whole picture.
 2. **Press Start setup.** Afterglow finds the screen by itself and checks that it can see your hands.
 3. **Pick a game** and reach out.
 
-Nine games are built in. They are made for children, need almost no reading, and work for one player or a group. Hand tracking runs on your own computer, and video is never uploaded.
+Nine motion games are built in. They are made for kids, need almost no reading, and work for one player or a group. Hand tracking runs on your own computer, and video is never uploaded.
 
 ## The games
 
@@ -109,7 +111,7 @@ Animal team-mates, keepers, a crowd that cares, and a ball you push with your ha
 You need [Node.js](https://nodejs.org) and Chrome.
 
 ```bash
-git clone git@github.com:alexmattson/afterglow.git
+git clone https://github.com/alexmattson/afterglow.git
 cd afterglow
 npm install
 npm run build
@@ -118,11 +120,37 @@ npm run preview
 
 Open **http://localhost:4173**.
 
-**No projector handy?** Choose **Preview games**. The camera stays off and your mouse becomes a hand. Shift-click leaves a second hand in place.
+**No TV or projector handy?** Choose **Preview games**. The camera stays off and your mouse becomes a hand. Shift-click leaves a second hand in place.
 
-**On a real wall:** mirror your display to a projector or TV, point the webcam at the whole picture, go fullscreen and choose **Start setup**. The setup finishes with a hand check that shows you exactly what the camera can see.
+**On a TV or projector wall:** mirror your display to it, point the webcam at the whole picture, go fullscreen and choose **Start setup**. The setup finishes with a hand check that shows you exactly what the camera can see.
 
 The [guide](docs/guide.md) covers room setup, calibration, shortcuts, measuring tracking and the rules for building a new world.
+
+## Questions
+
+**Can I turn my TV into an interactive game without a touchscreen?**
+Yes. The webcam sees hands in front of the TV, so the TV itself doesn't need to do anything special.
+
+**Do I need an interactive projector?**
+No. An ordinary projector or TV works, because the laptop's webcam does the sensing.
+
+**Do I need a Kinect, depth camera or motion sensor?**
+No. It uses a normal webcam.
+
+**Do you have to touch the screen?**
+No. Hold your hand in front of it. The camera can't tell touching from almost touching, so kids can play without pressing on the TV.
+
+**How many people can play?**
+One child can play alone, and a group can play together. Most games add more to do as more hands join in.
+
+**Which computer does it run on?**
+It was built and tested in Chrome on an Apple M1 MacBook. Other recent computers with Chrome may work but haven't been tested. A faster graphics chip helps.
+
+**Does it work as an interactive floor?**
+It's designed for walls and TVs. Floor projection hasn't been tested.
+
+**Does the camera record or upload anything?**
+Hand detection runs on your own computer and video is never uploaded. It only saves camera pictures if you press R to record a test clip, and those stay on your computer.
 
 ## Where it stands
 
