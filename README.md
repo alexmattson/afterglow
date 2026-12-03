@@ -128,12 +128,6 @@ The [guide](docs/guide.md) covers room setup, calibration, shortcuts, measuring 
 
 Afterglow is a working prototype. All nine worlds play from start to finish, and tracking has been measured with a simulated camera and projector. What it needs now is time in real rooms with real children, which no simulation can replace.
 
-**What we want to learn next**
-
-- What children do in the first ten seconds, with nobody explaining
-- How it holds up in bright rooms, on different projectors and with a crowd
-- Whether an inexpensive infrared camera makes tracking rock solid in difficult rooms ([our research so far](reports/Reliable%20hand%20tracking%20for%20projection%20games.md))
-
 **Where it could go:** classrooms, libraries, children's hospitals, museums, waiting rooms, birthday parties and living rooms. Anywhere with a blank wall and children who have been sitting too long.
 
 ## Credits
