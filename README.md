@@ -1,10 +1,10 @@
 <div align="center">
 
+<img src="docs/images/welcome.jpg" alt="The Afterglow welcome screen: Make your world come to life, over a glowing enchanted forest with pictures of four games" width="100%">
+
 # Afterglow
 
 ### Point a laptop at a screen. The screen becomes a game you play with your hands.
-
-<img src="docs/images/gallery.jpg" alt="The Afterglow game gallery showing all nine games" width="100%">
 
 [The games](#the-games) · [How it works](#how-it-works) · [Try it](#try-it) · [Set up your room](docs/guide.md)
 
@@ -25,6 +25,8 @@ Nine games are built in. They are made for children, need almost no reading, and
 ## The games
 
 Each is a complete experience with its own look, rules, music and ending.
+
+<img src="docs/images/gallery.jpg" alt="The Afterglow game gallery showing all nine games" width="100%">
 
 ### Deep Glow
 *Stir a dark sea until it shines.*
