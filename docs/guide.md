@@ -15,6 +15,24 @@ Open the local URL shown by Vite (normally http://localhost:5173) in Chrome. Mir
 
 **Preview games** on the welcome screen opens the gallery without the camera or calibration, after a confirmation. The mouse acts as a hand; Shift-click leaves a second hand in place. Use the top edge of the window or H for the menu.
 
+## Desktop app
+
+`desktop/` wraps the same build as a Mac app, so people can play without Node.js, Chrome or a terminal. To make it:
+
+```sh
+npm install
+npm --prefix desktop install
+npm --prefix desktop run mac
+```
+
+This writes two disk images to `desktop/release/`: `arm64` for Apple silicon Macs (M1 and later) and `x64` for Intel Macs. They need macOS 13 or later. `npm --prefix desktop start` runs the app without packaging it.
+
+**Installing it:** open the disk image, drag Afterglow to Applications and open it. Allow the camera when macOS asks.
+
+The app isn't signed with an Apple developer certificate, so macOS blocks a downloaded copy the first time. Try to open it once, then go to **System Settings > Privacy & Security**, scroll down and choose **Open Anyway**.
+
+The games and the standard hand detector are inside the app and work offline. The older compatibility detectors still download their models.
+
 ## Four-step calibration wizard
 
 1. **Prepare:** check the camera view and clear the play area. Click **Find my screen**. Afterglow displays three complementary pairs of coded corner markers to identify the actual screen in the camera image. The scan takes around six seconds. It estimates a perspective mapping from the marker centers and extrapolates to the outer screen corners. If a marker is missing, ambiguous, or the screen is partly outside the camera, it asks you to retry or select the corners manually.

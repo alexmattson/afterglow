@@ -8,3 +8,4 @@ ios/
 public/ort/
 public/mediapipe-wasm/
 tests/harness/person.jpg
+desktop/release/
