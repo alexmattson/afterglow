@@ -148,4 +148,6 @@ Built by Alex Mattson with [Claude Code](https://claude.com/claude-code).
 
 ## License
 
-No license has been chosen yet, so please ask before reusing the code. Third-party assets keep the licenses listed above.
+Free for noncommercial use under the [PolyForm Noncommercial License 1.0.0](LICENSE.md). That includes families, hobby projects, schools, charities, public health organizations and government institutions. For commercial use, get in touch first.
+
+The license covers Alex Mattson's work. Code from the original iPlay project belongs to Sean Tan, and third-party assets keep the licenses listed above. The [notice](NOTICE.md) has the details.

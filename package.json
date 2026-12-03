@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "description": "Turn any wall into a living world: nine interactive projection experiences for children, played with bare hands.",
+  "license": "PolyForm-Noncommercial-1.0.0",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
