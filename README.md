@@ -6,7 +6,7 @@
 
 ### Point a laptop at your TV or projector, and the screen becomes a game you play with your hands.
 
-[The games](#the-games) · [Try it](#try-it) · [Questions](#questions) · [Set up your room](docs/guide.md)
+[Download for Mac](https://github.com/alexmattson/afterglow/releases/latest) · [The games](#the-games) · [Try it](#try-it) · [Questions](#questions) · [Set up your room](docs/guide.md)
 
 </div>
 
@@ -108,7 +108,24 @@ Animal team-mates, keepers, a crowd that cares, and a ball you push with your ha
 
 ## Try it
 
-You need [Node.js](https://nodejs.org) and Chrome.
+### Download the Mac app
+
+**[Download Afterglow for Mac](https://github.com/alexmattson/afterglow/releases/latest)** (macOS 13 or later)
+
+1. Choose the **arm64** file for a Mac with an Apple chip (M1 or later), or **x64** for an Intel Mac.
+2. Open it and drag Afterglow to Applications.
+3. Open Afterglow. macOS blocks it the first time, because this early version isn't signed with an Apple developer certificate. Go to **System Settings > Privacy & Security**, scroll down and choose **Open Anyway**.
+4. Allow the camera when macOS asks.
+
+### Play
+
+**No TV or projector handy?** Choose **Preview games**. The camera stays off and your mouse becomes a hand. Shift-click leaves a second hand in place.
+
+**On a TV or projector wall:** mirror your display to it, point the webcam at the whole picture, go fullscreen and choose **Start setup**. The setup finishes with a hand check that shows you exactly what the camera can see.
+
+### Run it from the code
+
+For developers, or to try it on another kind of computer. You need [Node.js](https://nodejs.org) and Chrome.
 
 ```bash
 git clone https://github.com/alexmattson/afterglow.git
@@ -119,10 +136,6 @@ npm run preview
 ```
 
 Open **http://localhost:4173**.
-
-**No TV or projector handy?** Choose **Preview games**. The camera stays off and your mouse becomes a hand. Shift-click leaves a second hand in place.
-
-**On a TV or projector wall:** mirror your display to it, point the webcam at the whole picture, go fullscreen and choose **Start setup**. The setup finishes with a hand check that shows you exactly what the camera can see.
 
 The [guide](docs/guide.md) covers room setup, calibration, shortcuts, measuring tracking and the rules for building a new world.
 
@@ -144,7 +157,7 @@ No. Hold your hand in front of it. The camera can't tell touching from almost to
 One child can play alone, and a group can play together. Most games add more to do as more hands join in.
 
 **Which computer does it run on?**
-It was built and tested in Chrome on an Apple M1 MacBook. Other recent computers with Chrome may work but haven't been tested. A faster graphics chip helps.
+It was built and tested on an Apple M1 MacBook, as a Mac app and in Chrome. Other recent computers with Chrome may work but haven't been tested. A faster graphics chip helps.
 
 **Does it work as an interactive floor?**
 It's designed for walls and TVs. Floor projection hasn't been tested.
