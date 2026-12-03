@@ -1,47 +1,28 @@
 <div align="center">
 
-<img src="docs/images/moon-garden.jpg" alt="A moss-covered hill spirit with sapling antlers opening its golden eyes under an aurora, above a field of glowing flowers" width="100%">
-
 # Afterglow
 
-### Turn any wall into a living world.
+### Point a laptop at a screen. The screen becomes a game you play with your hands.
 
-Nine interactive worlds for children, played together with bare hands.<br>
-**One projector. One webcam. No controllers, no headsets, no sensors to mount.**
+<img src="docs/images/gallery.jpg" alt="The Afterglow game gallery showing all nine games" width="100%">
 
-[See the worlds](#the-nine-worlds) · [How it works](#how-it-works) · [Try it in two minutes](#try-it) · [Set up your room](docs/guide.md)
+[The games](#the-games) · [How it works](#how-it-works) · [Try it](#try-it) · [Set up your room](docs/guide.md)
 
 </div>
 
----
+## What it is
 
-## The hill opens its eyes
+Afterglow turns any projector wall or TV into an interactive game. Put a laptop where its webcam can see the screen, and the picture starts reacting to people's hands. Several people can play at once.
 
-Children hold out their hands, and moonlight pours onto a dark meadow. Flowers grow wherever it lands. They fill the whole garden together, and for a while that seems to be the game.
+**You need:** a laptop with a webcam, and a projector or TV. That's all. There are no controllers, headsets, special sensors or touchscreen.
 
-Then everything goes quiet. The light they grew lifts off the flowers and streams into the hill behind them. The ground shakes. The hill turns around.
+1. **Connect** the laptop to the projector or TV, and point its webcam at the whole picture.
+2. **Press Start setup.** Afterglow finds the screen by itself and checks that it can see your hands.
+3. **Pick a game** and reach out.
 
-It was never a hill.
+Nine games are built in. They are made for children, need almost no reading, and work for one player or a group. Hand tracking runs on your own computer, and video is never uploaded.
 
-<div align="center">
-<img src="docs/images/awakening.gif" alt="Animation: light spirals into the hill, the hill turns to face you, opens its eyes, and an aurora spreads as its antlers grow" width="640">
-</div>
-
-That is what we are chasing: not points on a board, but a moment a room full of children will shout about.
-
-## Why Afterglow
-
-Screens usually make children sit still, alone, looking down. Afterglow asks them to stand up, reach out and do something together.
-
-- **Everyone plays at once.** Anyone who walks up is in. There is nothing to hand around and no turns to wait for.
-- **No reading needed.** Worlds explain themselves by reacting. If nobody works out what to do, they gently show it.
-- **Nobody loses.** Danger is real, but failing changes the story instead of ending it. A wrecked boat gets towed home. A dropped dragon gets another chance.
-- **Made for small people.** Everything a child has to touch sits in the lower two thirds of the picture, unless the point is to make them jump.
-- **It scales with the room.** One child can finish alone. Six children get more to do at the same time.
-- **Every world ends with a payoff.** Each one builds for a few minutes towards something enormous.
-- **The camera stays private.** Hand detection runs on your own computer. Video is never uploaded.
-
-## The nine worlds
+## The games
 
 Each is a complete experience with its own look, rules, music and ending.
 
@@ -51,6 +32,13 @@ Each is a complete experience with its own look, rules, music and ending.
 <img src="docs/images/deep-glow.jpg" alt="A huge glowing whale swimming through dark water with jellyfish, fish and ribbons of light" width="100%">
 
 Hands push real simulated water, and the water carries light. Everyone's movement adds up. Fish come, then jellyfish, mantas and dolphins, and finally a whale as wide as the wall.
+
+### Moon Garden
+*Pour moonlight, grow a garden, and find out what the hill really is.*
+
+<img src="docs/images/awakening.gif" alt="Animation: light spirals into the hill, the hill turns to face you, opens its eyes, and an aurora spreads as its antlers grow" width="100%">
+
+Hold out your hands and flowers grow wherever the moonlight lands. When the meadow is full, everything goes quiet. The light lifts off the flowers and streams into the hill behind them, and the hill turns around and opens its eyes. Touch its nose.
 
 ### Paper Trail
 *You are the hands of a paper theatre.*
@@ -114,6 +102,18 @@ A rally where both sides want the same thing. The egg hatches, the dragon grows,
 
 Animal team-mates, keepers, a crowd that cares, and a ball you push with your hands. Pass to the animals to charge up a comet shot.
 
+## Why we built it
+
+Screens usually make children sit still, alone, looking down. Afterglow asks them to stand up, reach out and do something together.
+
+- **Everyone plays at once.** Anyone who walks up is in. There is nothing to hand around and no turns to wait for.
+- **No reading needed.** Worlds explain themselves by reacting. If nobody works out what to do, they gently show it.
+- **Nobody loses.** Danger is real, but failing changes the story instead of ending it. A wrecked boat gets towed home. A dropped dragon gets another chance.
+- **Made for small people.** Everything a child has to touch sits in the lower two thirds of the picture, unless the point is to make them jump.
+- **It scales with the room.** One child can finish alone. Six children get more to do at the same time.
+- **Every world ends with a payoff.** Each one builds for a few minutes towards something enormous.
+- **The camera stays private.** Hand detection runs on your own computer. Video is never uploaded.
+
 ## How it works
 
 ```mermaid
@@ -163,8 +163,6 @@ Open **http://localhost:4173**.
 **No projector handy?** Choose **Preview games**. The camera stays off and your mouse becomes a hand. Shift-click leaves a second hand in place.
 
 **On a real wall:** mirror your display to a projector or TV, point the webcam at the whole picture, go fullscreen and choose **Start setup**. The setup finishes with a hand check that shows you exactly what the camera can see.
-
-<img src="docs/images/gallery.jpg" alt="The Afterglow game gallery showing all nine worlds" width="100%">
 
 The [guide](docs/guide.md) covers room setup, calibration, shortcuts, measuring tracking and the rules for building a new world.
 

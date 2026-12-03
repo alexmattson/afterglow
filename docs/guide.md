@@ -32,7 +32,7 @@ A lower hand confidence threshold (25% default) retains small candidates. The fi
 
 ## Game gallery and visual upgrade
 
-The gallery opens any title with one click. The [README](../README.md#the-nine-worlds) describes them.
+The gallery opens any title with one click. The [README](../README.md#the-games) describes them.
 
 Bubble Reef, Paper Fish, Maze Rescue, Memory Match, Four in a Row and Block Drop were cut because they did not meet the standard. Their modules remain in `src/games`.
 
